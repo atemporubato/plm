@@ -6,6 +6,14 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.40 (2026-11-30)
+
+Försenade POs går att acceptera, och PO-filen ligger överst i PO:n. Nytt fält på PO: senAccepterad (inget tas bort).
+- Den automatiska flaggan för en försenad PO har en ny knapp, "Acceptera förseningen". Flaggan försvinner från Produktion och Min sida, och PO:n får en neutral markering "försenad N d · accepterad" i stället för den röda "Problem · försenad".
+- Acceptansen gäller det ETA som accepterades. Blir leveransen ännu senare kommer flaggan tillbaka. I PO:n står vem som accepterade och när, med en Ångra-knapp. Händelsen loggas på PO:n.
+- "Skapa PO-fil (Excel)" ligger överst när man öppnar en PO, inte längst ner. Filen följer Rubatos PO-mall som förut.
+- PO-filen: POs som levereras från 1 januari 2027 får Söder Mälarstrand 21, 118 20 Stockholm som leverans- och fakturaadress. Äldre POs behåller Täby och Strindbergsgatan. Utskriften är liggande och anpassad till en sidas bredd.
+
 ## v10.39 (2026-11-30)
 
 Foto: storleken som eget val, och alla produkter visas – inte bara nyheter. Inga fält ändras.

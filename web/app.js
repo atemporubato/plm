@@ -72,7 +72,7 @@ import * as P from "./platform.js";
   const PO_PLANNED = ["Placeholder", "Inskickad", "Problem"];
   const PO_DRAFT = ["Placeholder", "Avbruten"];
   const LIB_XLSX = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
-  const PO_DEFAULTS = { customer: "Dannefalk & Pers AB", email: "info@atemporubato.com", tel: "0046707994668 / 0046708341212", delivery: "Enhagsslingan 4, 187 40 Täby", invoice: "Strindbergsgatan 31, 115 31 Stockholm — EMAIL INVOICE TO: INVOICE@ATEMPORUBATO.COM", label: "Put on labels and barcodes delivered by customer (Rubato)" };
+  const PO_DEFAULTS = { customer: "Dannefalk & Pers AB", email: "info@atemporubato.com", tel: "0046707994668 / 0046708341212", delivery: "Enhagsslingan 4, 187 40 Täby", invoice: "Strindbergsgatan 31, 115 31 Stockholm — EMAIL INVOICE TO: INVOICE@ATEMPORUBATO.COM", nyAdressFran: "2027-01-01", delivery2027: "Söder Mälarstrand 21, 118 20 Stockholm, Sweden", invoice2027: "Söder Mälarstrand 21, 118 20 Stockholm, Sweden — EMAIL INVOICE TO: INVOICE@ATEMPORUBATO.COM", label: "Put on labels and barcodes delivered by customer (Rubato)" };
   const PRIORITET = ["Hög", "Normal", "Låg"];
   const TYGSTATUS_PO = ["Hos fabrik", "Beställt", "På väg", "Saknas", "Eget lager", ""];
   const PO_VALUTOR = ["SEK", "JPY", "EUR", "GBP", "USD"];
@@ -393,7 +393,12 @@ import * as P from "./platform.js";
     return { eta, klart: d.klartSenast, dagar: daysBetween(d.klartSenast, eta), drop: d };
   }
   const poLateText = (p, l) => "ETA warehouse " + fmtDate(l.eta) + " – " + l.dagar + (l.dagar === 1 ? " day" : " days") + " after in stock by " + fmtDate(l.klart) + " (" + [l.drop.sasong, l.drop.namn].filter(Boolean).join(" ") + ")";
-  const poStatusPill = (po) => { const x = poStatusNorm(po.status); const pill = h("span", { class: "pill ps-" + slug(x), text: x }); const l = poLate(po); return l ? h("span", { style: "display:inline-flex;gap:6px;align-items:center" }, pill, h("span", { class: "pill s-Problem", title: poLateText(po, l), text: "Problem · late " + l.dagar + " d" })) : pill; };
+  // Accepterad försening (v10.40): flaggan släcks, förseningen står kvar som en neutral markering på PO:n.
+  // Gäller det ETA som accepterades – blir leveransen ännu senare kommer flaggan tillbaka.
+  const poLateOk = (p, l) => !!(l && p && p.senAccepterad && isISO(p.senAccepterad.eta) && l.eta <= p.senAccepterad.eta);
+  const poLateOkText = (p) => { const a = (p && p.senAccepterad) || {}; const vem = [a.avNamn || "", a.t ? fmtDate(String(a.t).slice(0, 10)) : ""].filter(Boolean).join(", "); return "The delay is accepted" + (vem ? " (" + vem + ")" : ""); };
+  const poLatePill = (p, l) => (poLateOk(p, l) ? h("span", { class: "pill", title: poLateText(p, l) + ". " + poLateOkText(p), text: "late " + l.dagar + " d · accepted" }) : h("span", { class: "pill s-Problem", title: poLateText(p, l), text: "Problem · late " + l.dagar + " d" }));
+  const poStatusPill = (po) => { const x = poStatusNorm(po.status); const pill = h("span", { class: "pill ps-" + slug(x), text: x }); const l = poLate(po); return l ? h("span", { style: "display:inline-flex;gap:6px;align-items:center" }, pill, poLatePill(po, l)) : pill; };
   // Regel (v10.12): ETA lager = ex-factory + 5 dagar, överallt. Ett sparat ETA-datum används bara när PO:n saknar ex-factory.
   const ETA_DAGAR = 5;
   const poEx = (po) => (isISO(po.bekraftadEx) ? po.bekraftadEx : isISO(po.planeradEx) ? po.planeradEx : null);
@@ -1627,7 +1632,7 @@ import * as P from "./platform.js";
     const s = poStatusNorm(p.status), g = poGroup(p);
     const pill = h("span", { class: "pill pg-" + (s === "Inlevererad" ? "done" : g), text: PO_STAGE_TEXT[s] || s });
     const l = poLate(p), la = poArrivedLate(p);
-    return h("span", { style: "display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap" }, pill, l ? h("span", { class: "pill s-Problem", title: poLateText(p, l), text: "Problem · late " + l.dagar + " d" }) : null,
+    return h("span", { style: "display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap" }, pill, l ? poLatePill(p, l) : null,
       la ? h("span", { class: "pill", title: "Arrived " + fmtDate(poArrived(p)) + " – In stock by was " + fmtDate(la.klart) + " (" + [la.drop.sasong, la.drop.namn].filter(Boolean).join(" ") + ")", text: "arrived " + la.dagar + " d late" }) : null);
   }
   const ProdView = {
@@ -2303,8 +2308,16 @@ import * as P from "./platform.js";
     if (!isNew) { const tot = poTotal(po), fabT = poFabTotal(po); kvs.push(h("div", { class: "kvs" }, h("div", { class: "kv" }, h("span", { class: "k", text: "Total" }), h("span", { class: "v big", text: fmtSEK(tot) })), fabT ? h("div", { class: "kv" }, h("span", { class: "k", text: "Of which fabric" }), h("span", { class: "v big", text: fmtSEK(fabT) })) : null, h("div", { class: "kv" }, h("span", { class: "k", text: "Quantity" }), h("span", { class: "v big", text: String(poUnits(po)) })), h("div", { class: "kv" }, h("span", { class: "k", text: "Days left" }), h("span", { class: "v big", text: poEta(po) ? fmtDays(diffDays(poEta(po))) : "–" })))); }
     const kanInlev = !isNew && canWrite && db && PO_PA_VAG.includes(poStatusNorm(po.status));
     const inlevBar = kanInlev ? h("div", { class: "quick" }, h("button", { class: "btn small primary", type: "button", text: "Confirm delivery", onclick: () => confirmDelivery(current() || po) }), h("span", { class: "hint", text: "When the delivery has arrived at the warehouse. Unsaved changes in the PO are not included – save first." })) : null;
-    const body = [...kvs, inlevBar, form, linesSec, attSec].filter(Boolean);
-    if (!isNew && downloads) body.push(h("section", null, h("h3", { class: "sec-title", text: "PO file" }), h("p", { class: "hint", text: "Excel in Rubato's PO template: a \"PO\" sheet with the order details, one column per size and a TOTAL row. Fill in quantity per size on the lines for a complete PO." }), h("div", { class: "quick" }, h("button", { class: "btn small primary", type: "button", text: "Create PO file (Excel)", onclick: () => exportPoXlsx(current()) }))));
+    // PO-filen ligger överst så att den syns direkt när man öppnar en PO.
+    const fileBar = !isNew && downloads ? h("div", { class: "quick", style: "align-items:center" }, h("button", { class: "btn small primary", id: "btnPoFil", type: "button", text: "Create PO file (Excel)", onclick: () => exportPoXlsx(current() || po) }), h("span", { class: "hint", text: "Excel in Rubato's PO template: order details, one column per size and a TOTAL row. Unsaved changes are not included – save first." })) : null;
+    const lateNow = !isNew ? poLate(po) : null;
+    const lateOk = poLateOk(po, lateNow);
+    const lateBar = !lateNow ? null : h("div", { id: "poLateNote", class: lateOk ? "" : "flagnote", style: "display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap" + (lateOk ? ";border:1px solid var(--line);padding:10px 14px;font-size:14px" : "") },
+      h("span", null, h("b", { text: lateOk ? "Late, accepted: " : "Late: " }), poLateText(po, lateNow) + (lateOk ? ". " + poLateOkText(po) + "." : "")),
+      canWrite && db ? (lateOk
+        ? h("button", { class: "btn small", id: "btnLateUndo", type: "button", text: "Undo", title: "The flag comes back", onclick: async (e) => { e.target.disabled = true; if (await unacceptLate(po)) openPo(po._id); else e.target.disabled = false; } })
+        : h("button", { class: "btn small", id: "btnLateOk", type: "button", text: "Accept delay", title: "The flag goes away and the delay stays as a marker on the PO. If the delivery gets even later, the flag comes back.", onclick: async (e) => { e.target.disabled = true; if (await acceptLate(po)) openPo(po._id); else e.target.disabled = false; } })) : null);
+    const body = [...kvs, lateBar, fileBar, inlevBar, form, linesSec, attSec].filter(Boolean);
     const noteIn = attachMentions(inp("f_pnote", "", { placeholder: NOTE_PH, autocomplete: "off" }));
     const addNote = async () => { if (!isNew) await addComment("po", current(), noteIn); };
     noteIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addNote(); } });
@@ -2334,7 +2347,10 @@ import * as P from "./platform.js";
     const F = { name: "Arial", size: 10 }, FB = { name: "Arial", size: 10, bold: true };
     const d = (po._drops && po._drops.length ? po._drops : [po.drop]).map((n) => dropOf({ sasong: po.sasong, drop: n })).filter((x) => x && isISO(x.klartSenast)).sort((a, b) => a.klartSenast.localeCompare(b.klartSenast))[0] || null;
     const reqDate = po.leveransOnskad || (d && d.klartSenast) || "";
-    const head = [["Order Date", po.orderDatum || todayISO()], ["Customer Name", PO_DEFAULTS.customer], ["Contact Email", PO_DEFAULTS.email], ["Contact Tel", PO_DEFAULTS.tel], ["Delivery Address", PO_DEFAULTS.delivery], ["Invoice Address", PO_DEFAULTS.invoice], ["Label Instructions", po.labelInstructions == null ? PO_DEFAULTS.label : po.labelInstructions], ["Requested Delivery Date", reqDate], ["Payment Terms", ""]];
+    // Från 1 januari 2027 går leverans och faktura till Söder Mälarstrand 21. Avgörs av när PO:n levereras.
+    const adrDatum = poEta(po) || (isISO(reqDate) ? reqDate : "") || (isISO(po.orderDatum) ? po.orderDatum : "") || todayISO();
+    const nyAdr = adrDatum >= PO_DEFAULTS.nyAdressFran || todayISO() >= PO_DEFAULTS.nyAdressFran;
+    const head = [["Order Date", po.orderDatum || todayISO()], ["Customer Name", PO_DEFAULTS.customer], ["Contact Email", PO_DEFAULTS.email], ["Contact Tel", PO_DEFAULTS.tel], ["Delivery Address", nyAdr ? PO_DEFAULTS.delivery2027 : PO_DEFAULTS.delivery], ["Invoice Address", nyAdr ? PO_DEFAULTS.invoice2027 : PO_DEFAULTS.invoice], ["Label Instructions", po.labelInstructions == null ? PO_DEFAULTS.label : po.labelInstructions], ["Requested Delivery Date", reqDate], ["Payment Terms", ""]];
     head.forEach(([k, v], i) => { const r = ws.getRow(i + 1); r.getCell(1).value = k; r.getCell(1).font = FB; r.getCell(2).value = v; r.getCell(2).font = F; r.height = 15; });
     ws.getCell("E1").value = "PO: " + (po.nr || po._id) + (poStatusNorm(po.status) === "Placeholder" ? " (DRAFT)" : "");
     ws.getCell("E1").font = { name: "Arial", size: 11, bold: true };
@@ -2376,6 +2392,7 @@ import * as P from "./platform.js";
     }
     ws.getColumn(1).width = 16; ws.getColumn(2).width = 78; sizes.forEach((sz, i) => (ws.getColumn(3 + i).width = 6)); ws.getColumn(totCol).width = 8;
     ws.getColumn(5).width = Math.max(ws.getColumn(5).width || 0, 6);
+    ws.pageSetup = { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
     const buf = await wb.xlsx.writeBuffer();
     const ok = await saveFile((po.nr || po._id).replace(/[^A-Za-z0-9-]+/g, "") + ".xlsx", new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     if (ok) toast("The PO file is ready");
@@ -4903,7 +4920,7 @@ import * as P from "./platform.js";
   const flagTabs = (f) => (Array.isArray(f.tabs) && f.tabs.length ? f.tabs : [f.tab]);
   const flagsOpen = (tab) => D.flaggor.filter((f) => f.status !== "Löst" && (!tab || flagTabs(f).includes(tab))).sort((a, b) => String(b.t || "").localeCompare(String(a.t || "")));
   const flagsFor = (typ, ref) => D.flaggor.filter((f) => f.status !== "Löst" && f.typ === typ && f.ref === ref);
-  const latePos = () => D.po.map((p) => ({ p, l: poLate(p) })).filter((x) => x.l).sort((a, b) => b.l.dagar - a.l.dagar);
+  const latePos = () => D.po.map((p) => ({ p, l: poLate(p) })).filter((x) => x.l && !poLateOk(x.p, x.l)).sort((a, b) => b.l.dagar - a.l.dagar);
   function openFlagTarget(f) {
     if (f.typ === "sample") openSample(f.ref); else if (f.typ === "po") openPo(f.ref); else if (f.typ === "drop") openDrop(f.ref); else if (f.typ === "handelse") openEvent(f.ref);
     else if (f.typ === "style") { if (f.tab === "design" || designOnly()) openDesign(f.ref); else openStyle(f.ref, null, { full: true }); }
@@ -5148,11 +5165,24 @@ import * as P from "./platform.js";
     toast("PO " + nr + " is in the warehouse"); scheduleRefresh();
     if (!openDeduct(cur._id)) closeSheet(); // trims som passar PO:n: fråga om avdrag. Annars är det klart.
   }
+  async function acceptLate(p0) {
+    const cur = byId(D.po, p0._id) || p0; const l = poLate(cur); if (!l) return false;
+    const now = new Date().toISOString();
+    const patch = { senAccepterad: { eta: l.eta, dagar: l.dagar, av: myId, avNamn: myName || "", t: now }, andrad: now, logg: (cur.logg || []).concat(logEntry("Delay accepted: " + poLateText(cur, l))) };
+    if (!(await write("po", cur._id, patch))) return false;
+    Object.assign(cur, patch); toast("The delay on " + (cur.nr || cur._id) + " is accepted – the flag is gone"); scheduleRefresh(); return true;
+  }
+  async function unacceptLate(p0) {
+    const cur = byId(D.po, p0._id) || p0; const now = new Date().toISOString();
+    const patch = { senAccepterad: null, andrad: now, logg: (cur.logg || []).concat(logEntry("Accepted delay undone – the flag is back")) };
+    if (!(await write("po", cur._id, patch))) return false;
+    Object.assign(cur, patch); toast("The flag is back"); scheduleRefresh(); return true;
+  }
   function lateRow(x) {
     const acts = h("div", { class: "fa" });
-    const reset = () => acts.replaceChildren(h("button", { class: "btn small", type: "button", text: "Open PO", onclick: () => openPo(x.p._id) }), canWrite && db ? h("button", { class: "btn small", type: "button", text: "Change drop", title: "Move the PO to another drop – it is then measured against that drop's dates", onclick: () => { openPo(x.p._id); setTimeout(() => { const el = $("f_pdrop"); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } }, 120); } }) : null, canWrite && db ? h("button", { class: "btn small primary", type: "button", text: "Confirm delivery", title: "Sets the PO as in warehouse – that resolves the flag", onclick: () => confirmDelivery(x.p) }) : null);
+    const reset = () => acts.replaceChildren(h("button", { class: "btn small", type: "button", text: "Open PO", onclick: () => openPo(x.p._id) }), canWrite && db ? h("button", { class: "btn small", type: "button", text: "Change drop", title: "Move the PO to another drop – it is then measured against that drop's dates", onclick: () => { openPo(x.p._id); setTimeout(() => { const el = $("f_pdrop"); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } }, 120); } }) : null, canWrite && db ? h("button", { class: "btn small", type: "button", text: "Accept delay", title: "We know it is late. The flag goes away and the delay stays as a marker on the PO. If the delivery gets even later, the flag comes back.", onclick: async (e) => { e.target.disabled = true; if (!(await acceptLate(x.p))) e.target.disabled = false; } }) : null, canWrite && db ? h("button", { class: "btn small primary", type: "button", text: "Confirm delivery", title: "Sets the PO as in warehouse – that resolves the flag", onclick: () => confirmDelivery(x.p) }) : null);
     reset();
-    return h("div", { class: "flagrow", dataset: { po: x.p._id } }, h("span", { class: "pill s-Problem", text: "Late" }), h("div", null, h("div", { class: "ft" }, h("b", { text: (x.p.nr || x.p._id) + (x.p.leverantor ? " · " + x.p.leverantor : "") }), " – ", poLateText(x.p, x.l)), h("div", { class: "fm", text: "Automatic flag. Resolved with “Confirm delivery” when the delivery has arrived, with “Change drop” if the PO belongs to a later drop, or by itself when the ETA moves." })), acts);
+    return h("div", { class: "flagrow", dataset: { po: x.p._id } }, h("span", { class: "pill s-Problem", text: "Late" }), h("div", null, h("div", { class: "ft" }, h("b", { text: (x.p.nr || x.p._id) + (x.p.leverantor ? " · " + x.p.leverantor : "") }), " – ", poLateText(x.p, x.l)), h("div", { class: "fm", text: "Automatic flag. Resolved with “Confirm delivery” when the delivery has arrived, with “Change drop” if the PO belongs to a later drop, with “Accept delay” if we can live with it being late, or by itself when the ETA moves." })), acts);
   }
   function renderFlags() {
     const box = $("flagbox"); if (!box) return;

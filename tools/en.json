@@ -1922,7 +1922,23 @@
   "– storlek": "– size",
   "olika storlekar:": "different sizes:",
   "Fotosample i storlek": "Photo sample in size",
-  "Storlek på fotosamplen": "Size of the photo sample"
+  "Storlek på fotosamplen": "Size of the photo sample",
+  "Förseningen är accepterad": "The delay is accepted",
+  "Excel enligt Rubatos PO-mall: orderuppgifter, en kolumn per storlek och TOTAL-rad. Osparade ändringar följer inte med – spara först.": "Excel in Rubato's PO template: order details, one column per size and a TOTAL row. Unsaved changes are not included – save first.",
+  "Försenad, accepterad:": "Late, accepted:",
+  "Försenad:": "Late:",
+  "Acceptera förseningen": "Accept delay",
+  "Flaggan försvinner och förseningen står kvar som en markering på PO:n. Blir leveransen ännu senare kommer flaggan tillbaka.": "The flag goes away and the delay stays as a marker on the PO. If the delivery gets even later, the flag comes back.",
+  "Försening accepterad:": "Delay accepted:",
+  "Förseningen på": "The delay on",
+  "är accepterad – flaggan är borta": "is accepted – the flag is gone",
+  "Accepterad försening ångrad – flaggan är tillbaka": "Accepted delay undone – the flag is back",
+  "Flaggan är tillbaka": "The flag is back",
+  "Flaggan kommer tillbaka": "The flag comes back",
+  "Vi vet om att den är sen. Flaggan försvinner och förseningen står kvar som en markering på PO:n. Blir leveransen ännu senare kommer flaggan tillbaka.": "We know it is late. The flag goes away and the delay stays as a marker on the PO. If the delivery gets even later, the flag comes back.",
+  "Automatisk flagga. Löses med \"Bekräfta inleverans\" när leveransen är inne, med \"Byt drop\" om PO:n hör till en senare drop, med \"Acceptera förseningen\" om vi lever med att den är sen, eller av sig själv när ETA flyttas.": "Automatic flag. Resolved with “Confirm delivery” when the delivery has arrived, with “Change drop” if the PO belongs to a later drop, with “Accept delay” if we can live with it being late, or by itself when the ETA moves.",
+  "d · accepterad": "d · accepted",
+  "Ångra": "Undo"
  },
  "values": {
   "Storleksset": "Size set",
@@ -2018,7 +2034,9 @@
   "Redo för sampling": "Ready for sampling"
  },
  "keep": [
-  "Enhagsslingan 4, 187 40 Täby"
+  "Enhagsslingan 4, 187 40 Täby",
+  "Söder Mälarstrand 21, 118 20 Stockholm, Sweden",
+  "Söder Mälarstrand 21, 118 20 Stockholm, Sweden — EMAIL INVOICE TO: INVOICE@ATEMPORUBATO.COM"
  ],
  "css": {
   "content: \" · du\"": "content: \" · you\""
