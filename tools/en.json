@@ -1913,7 +1913,16 @@
   "Plats:": "Place:",
   "Produkterna i sina drops. Per produkt: om fotosamplen är beställd, på väg eller framme, vilken hängare den hänger på och när kampanjen fotas. Här ligger nyheter som är godkända eller har en PO.": "The products in their drops. Per product: whether the photo sample is ordered, on its way or arrived, which rail it hangs on and when the campaign is shot. New styles that are approved or have a PO are listed here.",
   "att fota": "to photograph",
-  "Produkter dyker upp här när de är godkända eller har en PO. Välj \"Alla säsonger\" eller \"Alla typer\" för att se mer.": "Products appear here once they are approved or have a PO. Choose \"All seasons\" or \"All types\" to see more."
+  "Produkter dyker upp här när de är godkända eller har en PO. Välj \"Alla säsonger\" eller \"Alla typer\" för att se mer.": "Products appear here once they are approved or have a PO. Choose \"All seasons\" or \"All types\" to see more.",
+  "Nyhet utan fotosample": "New style, no photo sample",
+  "Produkterna i sina drops. Per produkt: finns fotosamplen (beställd, på väg eller framme), i vilken storlek, vilken hängare den hänger på och när kampanjen fotas. Här ligger alla produkter som är godkända eller har en PO – även befintliga, eftersom fotosamplen kan saknas för dem också.": "The products in their drops. Per product: is there a photo sample (ordered, on its way or arrived), in which size, which rail it hangs on and when the campaign is shot. All products that are approved or have a PO are listed here – existing ones too, since the photo sample can be missing for them as well.",
+  "– finns inte": "– none",
+  "Inga produkter att fota": "No products to photograph",
+  "Produkter dyker upp här när de är godkända eller har en PO. Välj \"Alla säsonger\" för att se mer.": "Products appear here once they are approved or have a PO. Choose \"All seasons\" to see more.",
+  "– storlek": "– size",
+  "olika storlekar:": "different sizes:",
+  "Fotosample i storlek": "Photo sample in size",
+  "Storlek på fotosamplen": "Size of the photo sample"
  },
  "values": {
   "Storleksset": "Size set",

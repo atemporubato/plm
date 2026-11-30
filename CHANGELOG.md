@@ -6,6 +6,13 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.39 (2026-11-30)
+
+Foto: storleken som eget val, och alla produkter visas – inte bara nyheter. Inga fält ändras.
+- Bredvid fotosample-valet finns nu storleken som en egen rullista (stylens storlekar). Den fylls i med standardstorleken när fotosamplen skapas (L, 50 eller 33) och går att ändra; saknas storlek är rutan rödmarkerad.
+- Foto visar alla produkter som är godkända eller har en PO, även restock och NOOS, eftersom fotosamplen kan saknas för dem också (slutsåld m.m.). Växeln Nyheter / Alla typer är borta. Typen står under produktnamnet när det inte är en nyhet.
+- Valet är detsamma för alla: finns inte, Beställd, På väg, Framme. En nyhet utan fotosample är rödmarkerad; en befintlig produkt utan är neutral. Rutan överst heter "Nyhet utan fotosample".
+
 ## v10.38 (2026-11-30)
 
 Foto nedskalad: PO:n är inte det viktiga där, fotosamplen kommer oftast långt före. Inga fält ändras.
