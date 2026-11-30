@@ -223,9 +223,9 @@ import * as P from "./platform.js";
   function samplesOfStyle(id) {
     return D.samples.filter((s) => s.styleId === id).sort((a, b) => versionRank(a.version) - versionRank(b.version) || String(a.bestalld || "").localeCompare(String(b.bestalld || "")) || a._id.localeCompare(b._id));
   }
-  const isActiveStyle = (st) => { const s = styleStatusNorm(st.status); return s === "Sampling" || s === "Godkänd"; };
+  const isActiveStyle = (st) => { if (st.grund) return false; const s = styleStatusNorm(st.status); return s === "Sampling" || s === "Godkänd"; };
   const inProduction = (st) => PROD_STATUS.includes(styleStatusNorm(st.status));
-  const styleStatusPill = (st) => { const s = styleStatusNorm(st.status); return h("span", { class: "pill st-" + slug(s), text: s }); };
+  const styleStatusPill = (st) => { if (st && st.grund) return h("span", { class: "pill", title: "Reference for pattern and measurements – never ordered", text: "Base style" }); const s = styleStatusNorm(st.status); return h("span", { class: "pill st-" + slug(s), text: s }); };
   const seasonRank = (s) => { const m = /^(SS|AW)\s?(\d{2})$/i.exec(String(s || "").trim()); return m ? Number(m[2]) * 2 + (m[1].toUpperCase() === "AW" ? 1 : 0) : -1; };
   const dropKey = (sasong, namn) => norm(sasong) + "|" + norm(namn);
   // ---- drop-register ----
@@ -591,12 +591,16 @@ import * as P from "./platform.js";
   const styleAllImages = (st) => uniq(docImages(st).concat(st.bildId ? [st.bildId] : [], st._id ? samplesOfStyle(st._id).flatMap(sampleImages) : [], shopUrl(st) ? [shopUrl(st)] : []));
   const grundOf = (st) => (st && st.grundId ? byId(D.styles, st.grundId) : null);
   const variantsOf = (id) => D.styles.filter((s) => s.grundId === id).sort((a, b) => seasonRank(b.sasong) - seasonRank(a.sasong) || (a.namn || "").localeCompare(b.namn || "", "sv"));
-  const isGrund = (s) => !!s && (!!s.grund || D.styles.some((v) => v.grundId === s._id));
-  const grundStyles = () => D.styles.filter(isGrund).sort((a, b) => (a.namn || "").localeCompare(b.namn || "", "sv"));
+  // Grundstyle (v10.41) = ren referens för mönster och mått (grund: true). Den är ingen idé och ingen produkt och beställs aldrig själv:
+  // utifrån den skapar man idéer. En vanlig produkt som andra styles pekar på som grund (äldre data) är "blandad" och ska delas upp – se makeBaseFrom.
+  const isGrund = (s) => !!s && !!s.grund;
+  const isMixedBase = (s) => !!s && !s.grund && D.styles.some((v) => v.grundId === s._id);
+  const baseFor = (s) => (s && s.grund ? s : grundOf(s));
+  const grundStyles = () => D.styles.filter((s) => isGrund(s) || isMixedBase(s)).sort((a, b) => (a.namn || "").localeCompare(b.namn || "", "sv"));
   // Ny variant av vilken style som helst. Är stylen själv en variant hamnar den nya under samma grundstyle (varianter har inte egna varianter),
   // men namn, kategori, leverantör och storlekar tas från den style man står på. Måtten: stylens egna, annars de den själv pekar på, annars grundstylens.
-  const variantPreset = (cur, extra) => {
-    const g = grundOf(cur) || cur;
+  const variantPreset = (cur, extra, g0) => {
+    const g = g0 || baseFor(cur) || cur;
     const sas = UI.tab === "bibliotek" && UI.bibliotek.season && UI.bibliotek.season !== "Utan säsong" ? UI.bibliotek.season : "";
     return Object.assign({ grundId: g._id, namn: cur.namn, kategori: cur.kategori || "", leverantor: cur.leverantor || "", storlekar: (cur.storlekar || []).slice(), mattFran: String(cur.mattlista || "").trim() ? cur._id : cur.mattFran || g._id, status: ST_IDE, sasong: sas }, extra || {});
   };
@@ -635,6 +639,22 @@ import * as P from "./platform.js";
   // så Samples och Foto visar alltid samma sak. Finns ingen fotosample skapas den när man väljer.
   const FOTO_VAL = [["bestalld", "Beställd"], ["pavag", "På väg"], ["framme", "Arrived"]];
   const fotoLive = (st) => fotoSamplesOf(st).filter((x) => x.status !== "Returnerad");
+  // Fotosample per färg (v10.41): en rad per färg – PO-radernas färger (annars stylens) och de färger som redan har en fotosample.
+  // En sample i flera färger ("Brown / Beige") räknas för var och en av dem när alla delarna är färger på produkten.
+  const fotoByColour = (st) => {
+    const fromPo = uniq(poLinesOf(st._id).filter((x) => poStatusNorm(x.po.status) !== "Avbruten").map((x) => x.r.farg).filter(Boolean));
+    const rows = [], idx = new Map();
+    const add = (c) => { const k = norm(c || ""); if (!idx.has(k)) { idx.set(k, rows.length); rows.push({ farg: c || "", xs: [] }); } return rows[idx.get(k)]; };
+    (fromPo.length ? fromPo : (st.farger || []).filter(Boolean)).forEach(add);
+    for (const x of fotoLive(st)) {
+      const whole = sampleFarg(x) || "";
+      if (idx.has(norm(whole))) { add(whole).xs.push(x); continue; }
+      const parts = uniq(sampleColours(x).flatMap((c) => String(fargText(c) || c).split(/\s*[\/,&+]\s*/)).map((q) => q.trim()).filter(Boolean));
+      if (parts.length > 1 && parts.every((q) => idx.has(norm(q)))) { parts.forEach((q) => add(q).xs.push(x)); continue; }
+      add(whole).xs.push(x);
+    }
+    return rows.length ? rows : [{ farg: "", xs: [] }];
+  };
   function fotoVal(st) {
     const xs = fotoLive(st);
     if (xs.some((x) => x.status === "Mottagen")) return "framme";
@@ -645,10 +665,10 @@ import * as P from "./platform.js";
     if (pos.some((p) => fotoPoNorm(p.fotosample) === "Beställd")) return "bestalld";
     return "";
   }
-  async function setFotoVal(st, val) {
-    let xs = fotoLive(st);
+  async function setFotoVal(st, val, xs0, farg) {
+    let xs = xs0 || fotoLive(st);
     const now = new Date().toISOString();
-    if (!xs.length) { const made = await orderFotosamples(st, null, "The Photo tab"); xs = made.map((id) => byId(D.samples, id)).filter(Boolean); if (!xs.length) return false; if (val === "bestalld") return true; }
+    if (!xs.length) { const made = await orderFotosamples(st, null, "The Photo tab", xs0 ? [farg || ""] : null); xs = made.map((id) => byId(D.samples, id)).filter(Boolean); if (!xs.length) return false; if (val === "bestalld") return true; }
     const status = val === "framme" ? "Mottagen" : val === "pavag" ? "Skickad" : "Beställd";
     const label = (FOTO_VAL.find((x) => x[0] === val) || ["", val])[1];
     for (const x of xs) { if (x.status === status) continue; await write("samples", x._id, { status, mottagen: status === "Mottagen" ? x.mottagen || todayISO() : null, andrad: now, logg: (x.logg || []).concat(logEntry("Photo sample: " + tv(label) + " (set under Photo)")) }); }
@@ -673,13 +693,14 @@ import * as P from "./platform.js";
   const iProduktion = (st) => !!st && (PROD_STATUS.includes(styleStatusNorm(st.status)) || hasLivePo(st));
   const livePoNr = (st) => uniq(poLinesOf(st._id).filter((x) => poStatusNorm(x.po.status) !== "Avbruten").map((x) => x.po.nr || x.po._id));
   // Beställer fotosample för en style: en sample per färg på lagda PO-rader (annars en), version Fotosample.
-  async function orderFotosamples(st, po, who) {
+  async function orderFotosamples(st, po, who, only) {
     const liveL = poLinesOf(st._id).filter((x) => poStatusNorm(x.po.status) !== "Avbruten");
     const placedL = liveL.filter((x) => PO_PLACED.includes(poStatusNorm(x.po.status)));
     const pls = placedL.length ? placedL : liveL;
     const src = po ? pls.filter((x) => x.po._id === po._id) : pls;
-    const colours = uniq(src.map((x) => x.r.farg)).filter(Boolean);
-    const p0 = (src[0] && src[0].po) || po || null;
+    const colours = only ? only : uniq(src.map((x) => x.r.farg)).filter(Boolean); // only = bara de här färgerna (Foto, per färg)
+    const srcC = only ? src.filter((x) => only.some((c) => norm(c) === norm(x.r.farg))) : src;
+    const p0 = (srcC[0] && srcC[0].po) || (src[0] && src[0].po) || po || null;
     const lev = (p0 && p0.leverantor) || st.leverantor || "";
     const sl = levNum(lev, "sampleLedtid");
     const start = (p0 && isISO(p0.orderDatum)) ? p0.orderDatum : todayISO();
@@ -1065,7 +1086,7 @@ import * as P from "./platform.js";
   }
 
   // ---------- idéer överlämnade till Alex ----------
-  const ideaInbox = () => D.styles.filter((s) => styleStatusNorm(s.status) === ST_KANBEST && !hasLivePo(s)).sort((a, b) => String((b.overlamnad && b.overlamnad.t) || b.andrad || "").localeCompare(String((a.overlamnad && a.overlamnad.t) || a.andrad || "")));
+  const ideaInbox = () => D.styles.filter((s) => !s.grund && styleStatusNorm(s.status) === ST_KANBEST && !hasLivePo(s)).sort((a, b) => String((b.overlamnad && b.overlamnad.t) || b.andrad || "").localeCompare(String((a.overlamnad && a.overlamnad.t) || a.andrad || "")));
   function fillNames(nodes) {
     const ids = uniq(nodes.map((n) => n.dataset.uid));
     if (!user || !ids.length) return;
@@ -1363,6 +1384,7 @@ import * as P from "./platform.js";
       this.fLev.fill(uniq(D.styles.map((s) => s.leverantor)));
       this.fSeason.fill(uniq(D.styles.map((s) => s.sasong)));
       const list = D.styles.filter((s) => {
+        if (s.grund) return false;
         const p = P.get(s._id);
         switch (st.view) {
           case "rod": if (!isActiveStyle(s) || p.lage !== "rod") return false; break;
@@ -1428,7 +1450,7 @@ import * as P from "./platform.js";
       let nDrops = 0;
       for (const season of show) {
         const drops = dropsOfSeason(season);
-        const inSeason = D.styles.filter((s) => norm(s.sasong) === norm(season));
+        const inSeason = D.styles.filter((s) => !s.grund && norm(s.sasong) === norm(season));
         const placed = new Set();
         const sec = h("section", { class: "season" });
         sec.append(h("h2", { class: "season-h" }, season, h("span", { class: "sub", text: inSeason.length + (inSeason.length === 1 ? " product" : " products") + " · " + drops.length + (drops.length === 1 ? " drop" : " drops") })));
@@ -1726,7 +1748,7 @@ import * as P from "./platform.js";
       const box = this.tl; box.replaceChildren();
       if (!season || ME.leverantor) return;
       const drops = dropsOfSeason(season);
-      const inSeason = D.styles.filter((s) => norm(s.sasong) === norm(season));
+      const inSeason = D.styles.filter((s) => !s.grund && norm(s.sasong) === norm(season));
       const cards = [];
       for (const d of drops) {
         const members = inSeason.filter((s) => dropKey(s.sasong, s.drop) === dropKey(d.sasong, d.namn));
@@ -2078,7 +2100,7 @@ import * as P from "./platform.js";
     const linesEl = h("div", { class: "lines" });
     const totalsEl = h("div", { class: "totals" });
     const lines = (po.rader || []).map((r) => Object.assign({}, r));
-    function styleByName(name) { const n = norm(name); return D.styles.find((s) => norm(s.namn) === n) || null; }
+    function styleByName(name) { const n = norm(name); return D.styles.find((s) => !s.grund && norm(s.namn) === n) || null; } // en grundstyle beställs aldrig
     function lineEditor(r, idx) {
       const st = r.styleId ? byId(D.styles, r.styleId) : null;
       const fProdN = inp("l_prod_" + idx, r.produkt || (st ? st.namn : ""), { list: "dlStyle", autocomplete: "off", placeholder: "Product (style)" });
@@ -2407,7 +2429,7 @@ import * as P from "./platform.js";
   // Kollektionens steg: från "Idé redo att designa" och framåt. Råa idéer och kastade stylar hör inte hit.
   const VIS_STEG = [["design", "Design"], ["sampling", "Sampling"], ["godkand", "Godkänd"], ["bestalld", "Beställd"], ["pausad", "Pausad"]];
   const VIS_STEG_STD = { design: true, sampling: true, godkand: true, bestalld: true, pausad: false };
-  const visSteg = (s) => { const x = styleStatusNorm(s.status); return x === ST_DESIGN ? "design" : x === ST_KANBEST || x === "Sampling" ? "sampling" : x === "Godkänd" ? "godkand" : ["PO lagd", "I produktion", "Levererad"].includes(x) ? "bestalld" : x === "Pausad" ? "pausad" : null; };
+  const visSteg = (s) => { if (s.grund) return null; const x = styleStatusNorm(s.status); return x === ST_DESIGN ? "design" : x === ST_KANBEST || x === "Sampling" ? "sampling" : x === "Godkänd" ? "godkand" : ["PO lagd", "I produktion", "Levererad"].includes(x) ? "bestalld" : x === "Pausad" ? "pausad" : null; };
   const KollView = {
     mount(root) {
       const st = UI.koll;
@@ -2584,7 +2606,7 @@ import * as P from "./platform.js";
       this.fSeason = filterSelect("f_f_season", "All seasons", st, "season", () => { st.touched = true; upd(); });
       this.count = h("span", { class: "count" });
       this.body = h("div", { style: "display:grid;gap:26px" });
-      root.append(h("p", { class: "lede", text: "The products in their drops. Per product: is there a photo sample (ordered, on its way or arrived), in which size, which rail it hangs on and when the campaign is shot. All products that are approved or have a PO are listed here – existing ones too, since the photo sample can be missing for them as well." }),
+      root.append(h("p", { class: "lede", text: "The products in their drops. Photo samples are listed per colour: size, and whether it is ordered, on its way or arrived. Then which rail the product hangs on and when the campaign is shot. All products that are approved or have a PO are here – existing ones too, since they can also lack a photo sample." }),
         this.strip.el, h("section", { class: "filters", "aria-label": "Filter" }, q, this.fSeason.el, this.count), this.body);
     },
     update() {
@@ -2622,30 +2644,35 @@ import * as P from "./platform.js";
         const rails = new Map(); for (const s of items) for (const x of got(s)) { const r = railText(railOf(x)); if (r) rails.set(r, (rails.get(r) || 0) + 1); }
         if (rails.size) meta.append(h("span", { class: "sub", text: [...rails.entries()].sort((a, b) => a[0].localeCompare(b[0], "sv")).map(([r, c]) => r + ": " + c).join(" · ") }));
         head.append(meta); box.append(head);
-        const { t, tb } = table([["Product"], ["Fotosample"], ["Rail / hanger"], ["Campaign shoot"], ["Note"]]);
+        const { t, tb } = table([["Product"], ["Photo sample per colour"], ["Rail / hanger"], ["Campaign shoot"], ["Note"]]);
         items.slice().sort((x, y) => vRank[V.get(x._id)] - vRank[V.get(y._id)] || railKey(x) - railKey(y) || (x.namn || "").localeCompare(y.namn || "", "sv")).forEach((s) => {
           const v = V.get(s._id), xs = fotoLive(s), g = got(s);
           const img = styleImage(s);
           const mk = (el) => { if (ro) el.disabled = true; return el; };
           const save = (patch, logText) => write("styles", s._id, Object.assign({ andrad: new Date().toISOString() }, patch, logText ? { logg: (s.logg || []).concat(logEntry(logText)) } : {}));
           const pos = uniq(poLinesOf(s._id).map((x) => x.po._id)).map((id) => byId(D.po, id)).filter((p) => p && poStatusNorm(p.status) !== "Avbruten");
-          // Fotosample: beställd, på väg eller framme
-          const fsel = mk(selectEl("fs_" + s._id, (xs.length ? [] : [["", "– none"]]).concat(FOTO_VAL), v));
-          fsel.classList.add("fsv-" + (v || (isNewStyle(s) ? "saknas" : "befintlig")));
-          // Storlek: stylens storlekar. Tomt val bara när ingen storlek är satt.
-          const szs = uniq(xs.map((x) => x.storlek || "").filter(Boolean));
-          const szCur = szs[0] || "";
-          const szOpts = (sizesOf(s) || []).map((x) => String(x).trim()).filter(Boolean).concat(szs).filter((x, i, arr) => arr.indexOf(x) === i);
-          const zsel = xs.length ? mk(selectEl("fz_" + s._id, (szCur ? [] : [["", "– size"]]).concat(szOpts.map((x) => [x, "Size " + x])), szCur)) : null;
-          if (zsel) { zsel.setAttribute("aria-label", "Storlek på fotosamplen"); if (!szCur) zsel.classList.add("fsv-saknas"); zsel.addEventListener("change", async () => { zsel.disabled = true; await setFotoSize(xs, zsel.value); toast("Photo sample in size " + zsel.value); }); }
-          fsel.addEventListener("change", async () => { const val = fsel.value; if (!val) return; fsel.disabled = true; const ok = await setFotoVal(s, val); toast(!ok ? "Could not save" : val === "framme" ? "Photo sample arrived – choose a rail" : "Photo sample: " + tv(FOTO_VAL.find((x) => x[0] === val)[1]).toLowerCase()); if (!ok) this.update(); });
-          const fotoCell = td(tv("Fotosample"), "foto-inline", h("div", { style: "display:flex;gap:6px;flex-wrap:wrap" }, fsel, zsel));
-          const strl = szs.length > 1 ? szs.join(", ") : "";
-          const exp = xs.filter(isWaiting).map(expected).filter(Boolean).sort()[0];
-          const mot = g.map((x) => x.mottagen).filter(isISO).sort()[0];
-          const info = [strl ? "different sizes: " + strl : "", v === "framme" && mot ? "arrived " + fmtDate(mot) : "", v && v !== "framme" && exp ? "expected " + fmtDate(exp) : ""].filter(Boolean).join(" · ");
-          if (xs.length) fotoCell.append(h("div", { class: "sub" }, xs.map((x, i) => h("button", { class: "linkish", type: "button", title: sampleFarg(x) || "", text: (i ? " · " : "") + x._id, onclick: (e) => { e.stopPropagation(); openSample(x._id); } })), info ? " · " + info : ""));
-          else if (v) fotoCell.append(h("div", { class: "sub", text: "per PO " + pos.filter((p) => fotoPoNorm(p.fotosample)).map((p) => p.nr || p._id).join(", ") }));
+          // Fotosample per färg (v10.41): en rad per färg med storlek och läge, så att det syns exakt vad som är beställt.
+          const stdSz = (sizesOf(s) || []).map((x) => String(x).trim()).filter(Boolean);
+          const poV = xs.length ? "" : v; // inga sample-poster än: läget kommer från PO:n
+          const lines = fotoByColour(s).map((row, ci) => {
+            const c = row.farg, cx = row.xs;
+            const cv = cx.some((x) => x.status === "Mottagen") ? "framme" : cx.some((x) => x.status === "Skickad") ? "pavag" : cx.length ? "bestalld" : poV;
+            const key = s._id + "_" + ci;
+            const fsel = mk(selectEl("fs_" + key, (cv ? [] : [["", "– none"]]).concat(FOTO_VAL), cv));
+            fsel.classList.add("fsv-" + (cv || (isNewStyle(s) ? "saknas" : "befintlig")));
+            fsel.setAttribute("aria-label", "Fotosample " + (c || s.namn));
+            fsel.addEventListener("change", async () => { const val = fsel.value; if (!val) return; fsel.disabled = true; const ok = await setFotoVal(s, val, cx, c); toast(!ok ? "Could not save" : (c ? c + ": " : "") + (val === "framme" ? "photo sample arrived – choose rail" : "photo sample " + tv(FOTO_VAL.find((x) => x[0] === val)[1]).toLowerCase())); if (!ok) this.update(); });
+            const szCur = uniq(cx.map((x) => x.storlek || "").filter(Boolean))[0] || "";
+            const szOpts = stdSz.concat(szCur ? [szCur] : []).filter((x, i, arr) => arr.indexOf(x) === i);
+            const zsel = cx.length ? mk(selectEl("fz_" + key, (szCur ? [] : [["", "–"]]).concat(szOpts.map((x) => [x, x])), szCur)) : h("span", { class: "sub", text: "–" });
+            if (cx.length) { zsel.setAttribute("aria-label", "Storlek " + (c || s.namn)); zsel.title = "Size of the photo sample"; if (!szCur) zsel.classList.add("fsv-saknas"); zsel.addEventListener("change", async () => { zsel.disabled = true; await setFotoSize(cx, zsel.value); toast((c ? c + ": " : "") + "photo sample in size " + zsel.value); }); }
+            const exp = cx.filter(isWaiting).map(expected).filter(Boolean).sort()[0];
+            const mot = cx.filter((x) => x.status === "Mottagen").map((x) => x.mottagen).filter(isISO).sort()[0];
+            const info = cv === "framme" && mot ? "arrived " + fmtDate(mot) : cv && cv !== "framme" && exp ? "expected " + fmtDate(exp) : !cx.length && cv ? "per PO" : "";
+            const name = cx.length ? h("button", { class: "linkish fcn", type: "button", title: cx.map((x) => x._id).join(", "), text: c || "No colour", onclick: (e) => { e.stopPropagation(); openSample(cx[0]._id); } }) : h("span", { class: "fcn", title: c, text: c || "–" });
+            return h("div", { class: "fcol", dataset: { farg: c } }, h("span", { class: "swatch" }, colourDot(c)), name, zsel, fsel, h("span", { class: "sub", text: info }));
+          });
+          const fotoCell = td("Photo sample per colour", "foto-inline", h("div", { class: "fcols" }, lines));
           // Hängare: går att välja när fotosamplen är framme
           const cur = uniq(g.map(railOf));
           const curV = cur.length === 1 ? cur[0] : cur.length ? cur.slice().sort((x, y) => railRank(x) - railRank(y))[0] : "";
@@ -2662,7 +2689,7 @@ import * as P from "./platform.js";
           kdt.addEventListener("change", () => save({ kampanjDatum: kdt.value || null }));
           note.addEventListener("change", () => save({ fotoNotering: note.value.trim() }));
           tb.append(h("tr", { tabIndex: 0, dataset: { style: s._id } },
-            td("", "c-main", h("div", { style: "display:flex;gap:10px;align-items:flex-start" }, img ? h("img", { class: "rowthumb", style: "margin-top:0", src: imgUrl(img), alt: "", loading: "lazy", onclick: (e) => { e.stopPropagation(); openLightbox(styleAllImages(s), img); } }) : null, h("div", null, h("div", { class: "prod", text: s.namn }), h("div", { class: "sub", text: [isNewStyle(s) ? "" : typLabel(s), (s.farger || []).join(", ")].filter(Boolean).join(" · ") }), hasPlacedPo(s) ? h("div", null, h("span", { class: "pill ts-ok", text: tv("PO lagd") })) : null))),
+            td("", "c-main", h("div", { style: "display:flex;gap:10px;align-items:flex-start" }, img ? h("img", { class: "rowthumb", style: "margin-top:0", src: imgUrl(img), alt: "", loading: "lazy", onclick: (e) => { e.stopPropagation(); openLightbox(styleAllImages(s), img); } }) : null, h("div", null, h("div", { class: "prod", text: s.namn }), isNewStyle(s) ? null : h("div", { class: "sub", text: typLabel(s) }), hasPlacedPo(s) ? h("div", null, h("span", { class: "pill ts-ok", text: tv("PO lagd") })) : null))),
             fotoCell, railCell,
             td("Campaign shoot", "foto-inline", h("div", { style: "display:grid;gap:4px" }, ksel, kdt)),
             td("Note", "foto-inline", note)));
@@ -2898,7 +2925,7 @@ import * as P from "./platform.js";
       if (!st.touched && loaded.has("styles") && seasons.length) { st.season = KollView.seasonInView(); st.touched = true; }
       this.fSeason.fill(seasons);
       const season = st.season;
-      const all = D.styles.filter((s) => (!season || norm(s.sasong) === norm(season)) && !["Kastad", "Pausad"].includes(styleStatusNorm(s.status)) && !isIdea(s));
+      const all = D.styles.filter((s) => !s.grund && (!season || norm(s.sasong) === norm(season)) && !["Kastad", "Pausad"].includes(styleStatusNorm(s.status)) && !isIdea(s));
       const eta = (s) => { const pos = poLinesOf(s._id).map((x) => x.po).filter((p) => !PO_DRAFT.includes(poStatusNorm(p.status))); const req = pos.map((p) => p.leveransOnskad).filter(isISO).sort(); if (req.length) return req[0]; const es = pos.map(poEta).filter(Boolean).sort(); return es[0] || null; };
       const etaSrc = (s) => { const pos = poLinesOf(s._id).map((x) => x.po).filter((p) => !PO_DRAFT.includes(poStatusNorm(p.status))); return pos.some((p) => isISO(p.leveransOnskad)) ? "PO" : pos.some(poEta) ? "ETA" : ""; };
       const eanOk = (s) => { const vs = variants(s.farger || [], sizesOf(s)); return vs.length ? !eanMissing(s) : false; };
@@ -4257,11 +4284,11 @@ import * as P from "./platform.js";
       this.fKat = filterSelect("f_l_kat", "All categories", st, "kat", upd);
       this.fLev = filterSelect("f_l_lev", "All suppliers", st, "lev", upd);
       this.seg = makeSeg([["ideer", "Ideas"], ["arkiv", "Paused & dropped ideas"]], st, "status", upd);
-      this.segMode = makeSeg([["styles", "By season"], ["grund", "Base styles"]], st, "mode", upd);
+      this.segMode = makeSeg([["styles", "Ideas by season"], ["grund", "Base styles (reference)"]], st, "mode", upd);
       this.count = h("span", { class: "count" });
       this.vidare = h("p", { class: "hint", id: "libVidare", style: "margin:0" });
       this.body = h("div", { style: "display:grid;gap:26px" });
-      root.append(h("p", { class: "lede", text: "Ideas that have not been sent on yet. When an idea goes to design, to sampling or is ready for PO it leaves Ideas and sits in the next step. Base styles holds the garments to start from when a new idea is a variant." }),
+      root.append(h("p", { class: "lede", text: "Ideas that have not been sent on yet. When an idea goes to design, to sampling or is ready for PO it leaves Ideas and sits in the next step. Base styles stay in the background: they are the reference for pattern and measurements and are never ordered themselves – an idea is created from a base style." }),
         h("section", { class: "filters", "aria-label": "Filter" }, q, this.fSeason.el, this.fKat.el, this.fLev.el, this.seg.el, this.segMode.el, this.count), this.vidare, this.body);
     },
     matches(s) {
@@ -4289,7 +4316,7 @@ import * as P from "./platform.js";
       this.seg.sync(); this.segMode.sync();
       // Var de vidareskickade idéerna ligger nu – en rad med länkar, inga produkter.
       const S = (x) => styleStatusNorm(x.status);
-      const nD = D.styles.filter((s) => S(s) === ST_DESIGN).length, nA = ideaInbox().length, nP = readyToOrder().length;
+      const nD = designInbox().length, nA = ideaInbox().length, nP = readyToOrder().length;
       const lank = (n, text, tab, view) => (n ? h("button", { class: "linkish", type: "button", text: n + " " + text, onclick: () => { if (view) UI[tab].view = view; switchTab(tab); } }) : null);
       const bits = [lank(nD, "with Conor under Design", "design"), lank(nA, "waiting for a sample under Samples", "samples", "ideer"), lank(nP, "ready for PO under Production", "produktion")].filter(Boolean);
       this.vidare.replaceChildren(); this.vidare.hidden = !bits.length;
@@ -4298,12 +4325,16 @@ import * as P from "./platform.js";
       this.body.replaceChildren();
       if (st.mode === "grund" && st.status !== "arkiv") {
         const lib = D.styles.filter((s) => S(s) !== "Kastad" && this.matches(s));
-        const gs = grundStyles().filter((g) => lib.includes(g) || variantsOf(g._id).some((v) => lib.includes(v)));
-        const loose = list.filter((s) => !isGrund(s) && !grundOf(s));
-        const sec = h("section", { class: "lib-sec" }, h("div", { class: "lib-h" }, h("h3", { text: "Base styles" }), h("span", { class: "sub", text: gs.length + (gs.length === 1 ? " base style" : " base styles") + " to start from. The variants are shown wherever they are in the flow." })));
-        if (!gs.length) sec.append(h("p", { class: "hint", text: "No base styles yet. Open a style and choose the garment it builds on under \"Base style\" – the chosen style becomes a base style." }));
+        const utanSasong = (g) => { const keep = st.season; st.season = ""; const r = this.matches(g); st.season = keep; return r; }; // en grundstyle har ingen säsong
+        const visa = (g) => (isGrund(g) ? utanSasong(g) && (!st.season || !variantsOf(g._id).length || variantsOf(g._id).some((v) => lib.includes(v))) : lib.includes(g)) || variantsOf(g._id).some((v) => lib.includes(v));
+        const gs = grundStyles().filter((g) => isGrund(g) && visa(g));
+        const mixed = grundStyles().filter((g) => isMixedBase(g) && visa(g));
+        const loose = list.filter((s) => !isMixedBase(s) && !grundOf(s));
+        const sec = h("section", { class: "lib-sec" }, h("div", { class: "lib-h" }, h("h3", { text: "Base styles" }), h("span", { class: "sub", text: "Reference for pattern and measurements. A base style is not an idea and is never ordered itself – create an idea from it." }), canWrite && db ? h("button", { class: "btn small", type: "button", id: "btnNyGrund", style: "margin-left:auto", text: "+ New base style", onclick: () => openStyle(null, { grund: true, status: ST_IDE }) }) : null));
+        if (!gs.length) sec.append(h("p", { class: "hint", text: "No base styles yet. Create one with \"+ New base style\", or open a product and choose \"+ New variant\" – the base style is then created as the reference." }));
         else sec.append(h("div", { class: "cards" }, gs.map((g) => this.grundCard(g, lib))));
         this.body.append(sec);
+        if (mixed.length) this.body.append(h("section", { class: "lib-sec", id: "libMixed" }, h("div", { class: "lib-h" }, h("h3", { text: "To split" }), h("span", { class: "sub", text: "Products that other styles point to as their base. Split them: the product stays in the flow and a pure base style is created as the reference." })), h("div", { class: "cards" }, mixed.map((g) => this.grundCard(g, lib)))));
         if (loose.length) this.body.append(h("section", { class: "lib-sec" }, h("div", { class: "lib-h" }, h("h3", { text: "Ideas without a base style" }), h("span", { class: "sub", text: "Open an idea and choose \"Base style\" to link it." })), h("div", { class: "pgrid" }, loose.sort((a, b) => (a.namn || "").localeCompare(b.namn || "", "sv")).map((s) => KollView.card(s)))));
         this.count.textContent = gs.length + (gs.length === 1 ? " base style" : " base styles");
         return;
@@ -4321,21 +4352,24 @@ import * as P from "./platform.js";
     grundCard(g, list) {
       const img = styleImage(g) || variantsOf(g._id).map(styleImage).find(Boolean);
       const vs = variantsOf(g._id);
+      const pure = isGrund(g);
       const open = () => openStyle(g._id);
-      return h("article", { class: "gcard" },
+      return h("article", { class: "gcard", dataset: { style: g._id } },
         h("div", { class: "gimg", onclick: open }, img ? h("img", { src: imgUrl(img), alt: g.namn, loading: "lazy" }) : h("span", { class: "noimg", text: "No image" })),
         h("div", { class: "gbody" },
-          h("div", null, h("div", { class: "gname", onclick: open, text: g.namn }), h("div", { class: "sub", text: [styleKategori(g), g.leverantor, g.beskrivning].filter(Boolean).join(" · ") })),
-          h("div", { class: "gvars" }, vs.length ? vs.map((v) => h("button", { class: "gvar", type: "button", onclick: () => openStyle(v._id) }, h("span", { style: "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, v.namn, h("span", { class: "sub", text: [styleTyg(v), (v.farger || []).join(", ")].filter(Boolean).map((x) => " · " + x).join("") })), h("span", { class: "sub mono", text: [v.sasong, v.drop].filter(Boolean).join(" ") || "–" }), styleStatusPill(v))) : h("p", { class: "hint", style: "margin:0", text: "No variants yet." })),
-          canWrite && db ? h("div", null, h("button", { class: "btn small", type: "button", text: "+ New variant", onclick: () => openStyle(null, variantPreset(g)) })) : null));
+          h("div", null, h("div", { class: "gname", onclick: open, text: g.namn }), h("div", { class: "sub", text: [styleKategori(g), g.leverantor, pure ? g.beskrivning : "is also in the flow as a product: " + [g.sasong, g.drop, tv(styleStatusNorm(g.status))].filter(Boolean).join(" · ")].filter(Boolean).join(" · ") })),
+          h("div", { class: "gvars" }, vs.length ? vs.map((v) => h("button", { class: "gvar", type: "button", onclick: () => openStyle(v._id) }, h("span", { style: "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, v.namn, h("span", { class: "sub", text: [styleTyg(v), (v.farger || []).join(", ")].filter(Boolean).map((x) => " · " + x).join("") })), h("span", { class: "sub mono", text: [v.sasong, v.drop].filter(Boolean).join(" ") || "–" }), styleStatusPill(v))) : h("p", { class: "hint", style: "margin:0", text: "No ideas from this base style yet." })),
+          canWrite && db ? h("div", null, pure
+            ? h("button", { class: "btn small", type: "button", text: "+ New idea from " + g.namn, onclick: () => openVariant(g) })
+            : h("button", { class: "btn small", type: "button", text: "Split – create a pure base style", title: g.namn + " stays in the flow as a product. A new base style is created as the reference, and the product and the others are linked to it.", onclick: async (e) => { e.target.disabled = true; if (!(await makeBaseFrom(g))) e.target.disabled = false; LibView.update(); } })) : null));
     }
   };
 
   // ---------- DESIGN (Conor) ----------
   // Extern designer: ser bara idéer som Carl har markerat som redo att designa, med en nedskalad brief. Inga priser, PO, leverantörer eller EAN.
   const designOnly = () => ME.flikar.length > 0 && ME.flikar.every((t) => t === "design");
-  const designInbox = () => D.styles.filter((s) => styleStatusNorm(s.status) === ST_DESIGN).sort((a, b) => String((a.overlamnad && a.overlamnad.t) || a.andrad || "").localeCompare(String((b.overlamnad && b.overlamnad.t) || b.andrad || "")));
-  const designDone = () => D.styles.filter((s) => s.design && s.design.klar && styleStatusNorm(s.status) !== ST_DESIGN && !["Kastad"].includes(styleStatusNorm(s.status))).sort((a, b) => String(b.design.klar).localeCompare(String(a.design.klar))).slice(0, 30);
+  const designInbox = () => D.styles.filter((s) => !s.grund && styleStatusNorm(s.status) === ST_DESIGN).sort((a, b) => String((a.overlamnad && a.overlamnad.t) || a.andrad || "").localeCompare(String((b.overlamnad && b.overlamnad.t) || b.andrad || "")));
+  const designDone = () => D.styles.filter((s) => !s.grund && s.design && s.design.klar && styleStatusNorm(s.status) !== ST_DESIGN && !["Kastad"].includes(styleStatusNorm(s.status))).sort((a, b) => String(b.design.klar).localeCompare(String(a.design.klar))).slice(0, 30);
   const DesignView = {
     mount(root) {
       root.append(h("p", { class: "lede", text: "Ideas that are ready to design. Open an idea to see the brief, upload the design and send it on to sampling." }));
@@ -4823,7 +4857,7 @@ import * as P from "./platform.js";
     $("dlTyg").replaceChildren(...uniq(D.tyger.map((t) => t.namn)).map((v) => new Option(v, v)));
     $("dlPlats").replaceChildren(...uniq([EGET_LAGER].concat(D.lev.map((l) => l.namn), D.lager.map((l) => l.plats))).map((v) => new Option(v, v)));
     $("dlSeason").replaceChildren(...uniq(["AW26", "SS27", "AW27", "SS28"].concat(D.styles.map((s) => s.sasong), D.drops.map((d) => d.sasong))).map((v) => new Option(v, v)));
-    $("dlStyle").replaceChildren(...uniq(D.styles.filter((x) => !["Kastad", "Skippad"].includes(x.status)).map((x) => x.namn)).map((v) => new Option(v, v)));
+    $("dlStyle").replaceChildren(...uniq(D.styles.filter((x) => !x.grund && !["Kastad", "Skippad"].includes(x.status)).map((x) => x.namn)).map((v) => new Option(v, v)));
     $("dlKategori").replaceChildren(...KATEGORIER.map((v) => new Option(v, v)));
     $("dlAgare").replaceChildren(...uniq(AGARE.concat(D.handelser.map((e) => e.agare))).map((v) => new Option(v, v)));
     $("dlDrop").replaceChildren(...uniq(DROP_NAMES.concat(D.drops.map((d) => d.namn), D.styles.map((s) => s.drop))).map((v) => new Option(v, v)));
@@ -5279,7 +5313,7 @@ import * as P from "./platform.js";
       if (s.leverantor && s.ledtid == null) { const sl = levNum(s.leverantor, "sampleLedtid"); if (sl != null) { s.ledtid = sl; s.forvantad = addDays(s.bestalld, sl); } }
     } else { s = byId(D.samples, id); if (!s) { toast("Cannot find " + id + "."); return; } }
     const ro = !canWrite || !db;
-    const styleOpts = [["", "– No style –"]].concat(D.styles.slice().sort((a, b) => (a.namn || "").localeCompare(b.namn || "", "sv")).map((x) => [x._id, x.namn + (x.leverantor ? " · " + x.leverantor : "")]));
+    const styleOpts = [["", "– No style –"]].concat(D.styles.filter((x) => !x.grund || x._id === s.styleId).sort((a, b) => (a.namn || "").localeCompare(b.namn || "", "sv")).map((x) => [x._id, x.namn + (x.leverantor ? " · " + x.leverantor : "")]));
     if (!ro) styleOpts.push(["__ny", "+ New style …"]);
     const fStyle = selectEl("f_style", styleOpts, s.styleId || "");
     const fNewStyle = inp("f_newstyle", "", { placeholder: "Name of the new style" });
@@ -5397,7 +5431,7 @@ import * as P from "./platform.js";
       if (r) add("Reminder " + r + " sent", () => quickUpdate(cur, r === 1 ? { p1Skickad: todayISO() } : { p2Skickad: todayISO() }, "Reminder " + r + " noted"));
       if (cur.status === "Mottagen" && beslutNorm(cur.beslut) !== "Godkänd") add("Approve", async () => { if (await quickUpdate(cur, { beslut: "Godkänd", utvarderad: true }, "Godkänd")) await approveStyleFrom(cur); }, true);
       if (cur.status === "Mottagen" || cur.beslut) add("Ny runda", () => newRound(cur));
-      { const stx = styleOf(cur); if (stx) quick.append(h("button", { class: "btn small", type: "button", id: "btnSampleVariant", text: "+ New variant", title: "Creates a new idea as a variant of " + stx.namn + " – starting from this sample", onclick: () => openStyle(null, variantPreset(stx, { leverantor: cur.leverantor || stx.leverantor || "", franSample: cur._id, referenser: "Based on sample " + [cur._id, cur.version, cur.farg, tygName(cur)].filter(Boolean).join(" · ") })) })); }
+      { const stx = styleOf(cur); if (stx) quick.append(h("button", { class: "btn small", type: "button", id: "btnSampleVariant", text: "+ New variant", title: "Creates a new idea as a variant of " + stx.namn + " – starting from this sample", onclick: () => openVariant(stx, { leverantor: cur.leverantor || stx.leverantor || "", franSample: cur._id, referenser: "Based on sample " + [cur._id, cur.version, cur.farg, tygName(cur)].filter(Boolean).join(" · ") }) })); }
       if (isArchived(cur)) add("Pick up again", () => restoreSample(cur), true);
       if (["Mottagen", "Problem"].includes(cur.status) && beslutNorm(cur.beslut) !== "Pausad") add("Pause → archive", () => quickUpdate(cur, { beslut: "Pausad", utvarderad: true }, "Paused – in the Archive"));
       if (["Mottagen", "Problem"].includes(cur.status) && beslutNorm(cur.beslut) !== "Kastad") add("Drop → archive", () => quickUpdate(cur, { beslut: "Kastad", utvarderad: true }, "Dropped – in the Archive"));
@@ -5497,6 +5531,31 @@ import * as P from "./platform.js";
   // ---------- style sheet ----------
   const ST_LABELS_UTAN_MATT = new Proxy({}, { has: (t, k) => k !== "mattlista" && k in ST_LABELS, get: (t, k) => ST_LABELS[k] });
   const ST_LABELS = { utanLiknande: "No image from a similar product", shopifyBild: "Shopify image", ecomBilder: "E-com images", ecomPlatDatum: "E-com shoot", kampanjStatus: "Campaign shoot", kampanjDatum: "Campaign shoot date", bildId: "Main image", namn: "Name", leverantor: "Supplier", sasong: "Season", drop: "Drop", typ: "Typ", kategori: "Category", status: "Status", klartSenast: "In stock by", fotoSenast: "Photo sample by", kommentar: "Comment", farger: "Colours", storlekar: "Sizes", beskrivning: "Description", tygId: "Tyg", grund: "Base style", grundId: "Variant of", mattFran: "Measurements from", mattlista: "Measurement list", referenser: "References" };
+  // Skapar en ren grundstyle (referens) från en produkt: namn, kategori, leverantör, storlekar och mått följer med.
+  // Produkten ligger kvar i flödet som den är och kopplas till grundstylen, tillsammans med de styles som pekade på produkten.
+  async function makeBaseFrom(cur) {
+    if (!db || !canWrite || !cur) return null;
+    const now = new Date().toISOString();
+    const nid = await freshId("styles", D.styles, "ST-", 3);
+    const egna = String(cur.mattlista || "").trim();
+    const body = { id: nid, grund: true, namn: cur.namn, beskrivning: "", kategori: cur.kategori || "", leverantor: cur.leverantor || "", storlekar: (cur.storlekar || []).slice(), mattlista: egna ? cur.mattlista : "", mattFran: egna ? "" : cur.mattFran || "", referenser: "", status: ST_IDE, typ: "Nyhet", sasong: "", drop: "", farger: [], ean: [], bilder: [], logg: [logEntry("Base style created as reference from " + cur._id + " " + cur.namn)], andrad: now };
+    if (!(await create("styles", nid, body))) return null;
+    if (!byId(D.styles, nid)) D.styles.push(Object.assign({}, body, { _id: nid }));
+    for (const v of [cur].concat(D.styles.filter((x) => x.grundId === cur._id))) {
+      const patch = { grundId: nid, andrad: now, logg: (v.logg || []).concat(logEntry("Linked to the base style " + nid + " " + cur.namn)) };
+      if (await write("styles", v._id, patch)) Object.assign(v, patch);
+    }
+    toast("Base style " + nid + " created – reference for pattern and measurements");
+    return byId(D.styles, nid);
+  }
+  // Ny idé utifrån en style: hamnar alltid under en ren grundstyle. Saknas den skapas den först.
+  async function openVariant(cur, extra) {
+    let g = baseFor(cur);
+    if (g && !g.grund) g = await makeBaseFrom(g);
+    else if (!g) g = await makeBaseFrom(cur);
+    if (!g) { toast("Could not create the base style."); return; }
+    openStyle(null, variantPreset(byId(D.styles, cur._id) || cur, extra, g));
+  }
   function openStyle(id, preset, opts) {
     const isNew = !id;
     // Bibliotek är Carls flik: bara det som rör plagget. Planering, foto, e-com, EAN, Shopify och inköp sköts i sina flikar.
@@ -5509,9 +5568,9 @@ import * as P from "./platform.js";
     const fNamn = inp("f_snamn", st.namn);
     const fBesk = area("f_sbesk", st.beskrivning, "What kind of garment is it? Fit, details, feel, what differs from earlier versions …");
     // Samma urval som "Använd mått från": alla styles. Den som väljs blir grundstyle (ingen bock behövs).
-    const grundOpts = [["", "– None, own style –"]].concat(D.styles.filter((x) => x._id !== st._id && !(st._id && x.grundId === st._id) && (x._id === st.grundId || styleStatusNorm(x.status) !== "Kastad"))
-      .sort((a, b) => (isGrund(b) ? 1 : 0) - (isGrund(a) ? 1 : 0) || (a.namn || "").localeCompare(b.namn || "", "sv") || seasonRank(b.sasong) - seasonRank(a.sasong))
-      .map((x) => [x._id, x.namn + (x.sasong ? " · " + x.sasong : "") + (isGrund(x) ? " · base style" : "")]));
+    const grundOpts = [["", "– No base style –"]].concat(D.styles.filter((x) => x._id !== st._id && (x._id === st.grundId || (x.grund && styleStatusNorm(x.status) !== "Kastad")))
+      .sort((a, b) => (a.namn || "").localeCompare(b.namn || "", "sv"))
+      .map((x) => [x._id, x.namn + (x.grund ? "" : " · " + [x.sasong, "product, not a pure base style"].filter(Boolean).join(" · "))]));
     const fGrund = selectEl("f_sgrund", grundOpts, st.grundId || "");
     const fLev = inp("f_slev", st.leverantor, { list: "dlLev", autocomplete: "off" });
     const fTyg = inp("f_styg", styleTyg(st), { list: "dlTyg", autocomplete: "off", placeholder: "e.g. Japan Blue inhouse – Westpoint Canvas 223" });
@@ -5563,7 +5622,7 @@ import * as P from "./platform.js";
     const syncDropHint = () => { const d = dropOf({ sasong: fSas.value.trim(), drop: fDrop.value.trim() }); dropHint.textContent = fDrop.value.trim() ? (d ? (isISO(d.lansering) ? "Launch " + fmtDate(d.lansering) + " · in stock by " + fmtDate(d.klartSenast) : isISO(d.klartSenast) ? "In stock by " + fmtDate(d.klartSenast) : "The drop has no launch date under Launches yet") : "Not a drop in " + (fSas.value.trim() || "the season") + " – set it up under Collection or Launches") : "Optional. Choose only a season if the drop is not decided."; };
     const grundHint = h("span", { class: "hint" });
     const hasVariants = () => !isNew && D.styles.some((v) => v.grundId === st._id);
-    const syncGrund = () => { const g = byId(D.styles, fGrund.value); const own = !!st.grund || hasVariants(); grundHint.textContent = g ? "Variant of " + g.namn + ". Inherits name, category and measurements from it if the fields are empty." : own ? "This style is itself the base style for other styles." : "Choose the garment this is a variant of – the chosen style becomes a base style."; fGrund.disabled = ro || own; if (own) fGrund.value = ""; };
+    const syncGrund = () => { const g = byId(D.styles, fGrund.value); const own = !!st.grund || hasVariants(); grundHint.textContent = g ? "Based on the base style " + g.namn + ". Inherits name, category and measurements from it if the fields are empty." : st.grund ? "This is a base style." : own ? "Other styles point to this product as their base. Split it under Ideas › Base styles." : "Choose the base style the idea starts from – the reference for pattern and measurements."; fGrund.disabled = ro || own; if (own) fGrund.value = ""; };
     fGrund.addEventListener("change", () => { let g = byId(D.styles, fGrund.value); const root = g ? grundOf(g) : null; if (root && root._id !== st._id) { toast(g.namn + (g.sasong ? " " + g.sasong : "") + " is already a variant of the base style " + root.namn + " – linking to that instead."); fGrund.value = root._id; g = root; } if (g) { if (!fNamn.value.trim()) fNamn.value = g.namn; if (!fKat.value && g.kategori) fKat.value = g.kategori; if (!fLev.value.trim() && g.leverantor) fLev.value = g.leverantor; if (!fMattFran.value && fMatt.value.trim() === "") fMattFran.value = g._id; } syncGrund(); });
     const form = h("form", { class: "form", id: "styleForm", autocomplete: "off", onsubmit: (e) => e.preventDefault() },
       h("h3", { class: "sec-title full", text: "Product" }),
@@ -5598,6 +5657,8 @@ import * as P from "./platform.js";
     const formState = () => ({ _id: st._id, namn: fNamn.value.trim(), beskrivning: fBesk.value.trim(), grund: !!st.grund, grundId: st.grund ? "" : fGrund.value, leverantor: fLev.value.trim(), sasong: fSas.value.trim(), drop: fDrop.value.trim(), typ: fTyp.value, kategori: fKat.value, status: fStatus.value, mattFran: fMattFran.value, mattlista: fMatt.value.trim(), referenser: fRef.value.trim(), utanLiknande: fUtan.checked ? true : st.utanLiknande ? false : st.utanLiknande ?? null,
         shopifyBild: fShop.value.trim() && !(fUtan.checked && st.shopifyBild && st.shopifyBild.likhet === "liknande" && st.shopifyBild.url === fShop.value.trim()) ? (st.shopifyBild && st.shopifyBild.url === fShop.value.trim() ? st.shopifyBild : { url: fShop.value.trim(), titel: "", handle: "", likhet: "manuell", t: new Date().toISOString() }) : null, kampanjStatus: fKamp.value, kampanjDatum: fKampD.value || null, klartSenast: fKlart.value || null, fotoSenast: fFoto.value || null, kommentar: fKom.value.trim(), inkopspris: canSeeMoney() ? num(fInk.value) : st.inkopspris ?? null, tygkostnad: canSeeMoney() ? num(fTygK.value) : st.tygkostnad ?? null, inkopsValuta: canSeeMoney() ? fInkV.value : st.inkopsValuta || "", inkopsKalla: canSeeMoney() && num(fInk.value) !== num(st.inkopspris) ? (num(fInk.value) == null ? "" : myName || "manual") : st.inkopsKalla || "", inkopsDatum: canSeeMoney() && num(fInk.value) !== num(st.inkopspris) ? (num(fInk.value) == null ? "" : todayISO()) : st.inkopsDatum || "" });
 
+    // En grundstyle har ingen säsong, drop, typ, status eller tyg – bara det som är referens: namn, kategori, leverantör, storlekar, mått och bilder.
+    if (st.grund) [fGrund, fTyg, fSas, fDrop, fTyp, fStatus].forEach((el) => { const f = el.closest(".field"); if (f) f.style.display = "none"; });
     const prodSec = h("section");
     function renderPris() {
       if (isNew || !canSeeMoney()) return null;
@@ -5682,15 +5743,20 @@ import * as P from "./platform.js";
       if (isNew) return;
       const cur = current();
       const g = grundOf(cur);
-      const nyVariant = (title) => h("button", { class: "btn small", type: "button", id: "btnNyVariant", text: "+ New variant of " + cur.namn, title, onclick: () => openStyle(null, variantPreset(cur)) });
+      const nyVariant = (title, text) => h("button", { class: "btn small" + (cur.grund ? " primary" : ""), type: "button", id: "btnNyVariant", text: text || "+ New variant of " + cur.namn, title, onclick: () => openVariant(cur) });
       const fs = cur.franSample ? byId(D.samples, cur.franSample) : null;
-      if (g) { varSec.append(h("div", { class: "ideabanner" }, h("span", null, "Variant of the base style ", h("button", { class: "linkish", type: "button", text: g.namn, onclick: () => openStyle(g._id) })), h("span", { class: "sub", text: "· " + variantsOf(g._id).length + (variantsOf(g._id).length === 1 ? " variant in total" : " variants in total") }), fs ? h("span", { class: "sub" }, "· Created from sample ", h("button", { class: "linkish", type: "button", text: fs._id, onclick: () => openSample(fs._id) })) : null)); }
+      if (g) { varSec.append(h("div", { class: "ideabanner" }, h("span", null, "Based on the base style ", h("button", { class: "linkish", type: "button", text: g.namn, onclick: () => openStyle(g._id) })), h("span", { class: "sub", text: "· " + variantsOf(g._id).length + (variantsOf(g._id).length === 1 ? " idea in total" : " ideas in total") }), fs ? h("span", { class: "sub" }, "· Created from sample ", h("button", { class: "linkish", type: "button", text: fs._id, onclick: () => openSample(fs._id) })) : null)); }
       const vs = variantsOf(cur._id);
-      if (!isGrund(cur)) { if (!ro) varSec.append(nyVariant(g ? "Creates a variant under the base style " + g.namn + " – starting from this style" : "Makes " + cur.namn + " a base style and creates a variant of it")); return; }
-      varSec.append(h("h3", { class: "sec-title", text: "Variants (" + vs.length + ")" }));
+      if (!cur.grund) {
+        if (isMixedBase(cur)) varSec.append(h("div", { class: "ideabanner", id: "mixedNote" }, h("span", { text: vs.length + (vs.length === 1 ? " other style points" : " other styles point") + " to this product as their base. A base style should only be a reference – split it and the product stays in the flow, with the reference on its own." }), !ro ? h("button", { class: "btn small", type: "button", id: "btnDelaUpp", text: "Split – create a pure base style", onclick: async (e) => { e.target.disabled = true; if (await makeBaseFrom(cur)) openStyle(cur._id); else e.target.disabled = false; } }) : null));
+        if (!ro) varSec.append(nyVariant(g ? "Creates a new idea under the base style " + g.namn + " – starting from this style" : "Creates the base style " + cur.namn + " as the reference and a new idea under it"));
+        return;
+      }
+      varSec.append(h("div", { class: "ideabanner", id: "grundNote" }, h("span", null, h("b", { text: "Base style. " }), "Reference for pattern and measurements. It is not an idea and is never ordered itself – create an idea from it.")));
+      varSec.append(h("h3", { class: "sec-title", text: "Ideas from the base style (" + vs.length + ")" }));
       if (vs.length) varSec.append(h("ul", { class: "mini" }, vs.map((v) => h("li", null, h("button", { class: "mini-row", type: "button", onclick: () => openStyle(v._id) }, tag(v._id), h("span", { class: "mini-main" }, h("strong", { text: v.namn }), h("span", { class: "sub", text: [v.sasong, v.drop, styleTyg(v), (v.farger || []).join(", ")].filter(Boolean).join(" · ") })), h("span", { class: "mini-side" }, styleStatusPill(v)))))));
-      else varSec.append(h("p", { class: "hint", text: "No variants yet. A variant is the same garment in a new collection, a new fabric or a new colourway." }));
-      if (!ro) varSec.append(nyVariant(""));
+      else varSec.append(h("p", { class: "hint", text: "No ideas yet. An idea is the garment in a certain collection, fabric or colourway." }));
+      if (!ro) varSec.append(nyVariant("", "+ New idea from " + cur.namn));
     }
     const samplesSec = h("section");
     function renderSamples() {
@@ -5889,7 +5955,7 @@ import * as P from "./platform.js";
         if (isNew) {
           const nid = await freshId("styles", D.styles, "ST-", 3);
           const fs = st.franSample ? byId(D.samples, st.franSample) : null;
-          const body = Object.assign({ id: nid, ean: [], bilder: pendingImgs.slice(), logg: [logEntry(IDEA_STATUS.includes(o.status) ? "Idea created" : "Style created")].concat(fs ? [logEntry("Variant created from sample " + fs._id + (fs.version ? " (" + fs.version + ")" : ""))] : []), andrad: now }, o, fs ? { franSample: fs._id } : {});
+          const body = Object.assign({ id: nid, ean: [], bilder: pendingImgs.slice(), logg: [logEntry(st.grund ? "Base style created" : IDEA_STATUS.includes(o.status) ? "Idea created" : "Style created")].concat(fs ? [logEntry("Variant created from sample " + fs._id + (fs.version ? " (" + fs.version + ")" : ""))] : []), andrad: now }, o, fs ? { franSample: fs._id } : {});
           if (await create("styles", nid, body)) {
             if (!byId(D.styles, nid)) D.styles.push(Object.assign({}, body, { _id: nid }));
             if (fs) await write("samples", fs._id, { andrad: now, logg: (fs.logg || []).concat(logEntry("Variant created: " + nid + " " + o.namn)) });
@@ -5940,11 +6006,12 @@ import * as P from "./platform.js";
     const nSamples = isNew ? 0 : samplesOfStyle(st._id).length;
     const nVariants = isNew ? 0 : variantsOf(st._id).length;
     const body = [varSec, form, ownImgs, planSec, gallerySec, prodSec, samplesSec, eanSec, shopSec];
-    if (lean) body.splice(0, body.length, ...body.filter((x, i) => i < 3 || x === gallerySec || x === samplesSec));
+    if (st.grund) body.splice(0, body.length, varSec, form, ownImgs, gallerySec); // referens: ingen planering, PO, sample eller EAN
+    else if (lean) body.splice(0, body.length, ...body.filter((x, i) => i < 3 || x === gallerySec || x === samplesSec));
     if (!isNew && designSummary(st)) body.splice(Math.min(3, body.length), 0, designSummary(st));
     if (!isNew) body.push(commentsSection("styles", current, "f_snote", ro), h("section", null, h("h3", { class: "sec-title", text: "History" }), logUl));
     const foot = footButtons({ del: "Delete style", onDelete: isNew ? null : async () => { if (await remove("styles", st._id)) { toast("Removed"); closeSheet(); } }, canDelete: !nSamples && !(st.ean || []).length && !nVariants, blockText: "The style has samples, EAN or variants linked", onSave: () => save() });
-    if (!ro) {
+    if (!ro && !st.grund) {
       const s0 = styleStatusNorm(st.status);
       if (s0 === ST_IDE) foot[1].insertBefore(h("button", { class: "btn", type: "button", id: "btnDesign", text: "Send to design (Conor)", title: "The idea is ready to be designed. Conor sees it under Design.", onclick: sendToDesign }), foot[1].lastChild);
       if (s0 === ST_IDE || s0 === ST_DESIGN) foot[1].insertBefore(h("button", { class: "btn", type: "button", id: "btnAlex", text: "Straight to sampling (Alex)", title: "Skips design. Alex can order a sample straight away.", onclick: sendToAlex }), foot[1].lastChild);
@@ -5953,9 +6020,9 @@ import * as P from "./platform.js";
     }
     openSheet({
       flagRef: isNew ? null : { typ: "style", ref: st._id, titel: st.namn + (st.sasong ? " · " + st.sasong : ""), tab: ["bibliotek", "kollektion", "produktion", "foto", "ecom"].includes(UI.tab) ? UI.tab : "bibliotek" },
-      tag: isNew ? (IDEA_STATUS.includes(st.status) ? "New idea" : "New") : st._id,
-      title: isNew ? (IDEA_STATUS.includes(st.status) ? (st.grundId ? "New variant" : "New idea") : "New style") : st.namn,
-      sub: isNew ? [st.grundId && byId(D.styles, st.grundId) ? "Variant of " + byId(D.styles, st.grundId).namn : "", st.franSample ? "from sample " + st.franSample : ""].filter(Boolean).join(" · ") : [isGrund(st) ? "Base style" : "", st.leverantor, st.sasong, st.drop].filter(Boolean).join(" · "),
+      tag: isNew ? (st.grund ? "New" : IDEA_STATUS.includes(st.status) ? "New idea" : "New") : st._id,
+      title: isNew ? (st.grund ? "New base style" : IDEA_STATUS.includes(st.status) ? "New idea" : "New style") : st.namn,
+      sub: isNew ? [st.grund ? "Reference for pattern and measurements – never ordered" : "", st.grundId && byId(D.styles, st.grundId) ? "Based on the base style " + byId(D.styles, st.grundId).namn : "", st.franSample ? "from sample " + st.franSample : ""].filter(Boolean).join(" · ") : (st.grund ? ["Base style – reference, never ordered", st.leverantor] : [st.leverantor, st.sasong, st.drop]).filter(Boolean).join(" · "),
       body,
       foot,
       ctx: { refresh: () => { if (!isNew && !byId(D.styles, st._id)) { closeSheet(); return; } renderVariants(); renderPlan(); renderGallery(); renderProd(); renderSamples(); renderEanTable(); if (!isNew) { renderFarger(); renderLogInto(logUl, current().logg); } } },

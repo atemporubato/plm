@@ -6,6 +6,15 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.41 (2026-11-30)
+
+Grundstyle är en ren referens, och fotosamples står per färg. Inga fält tas bort. Nya styles kan skapas med grund: true; inget i befintlig data ändras av sig självt.
+- En grundstyle är referens för mönster och mått. Den är ingen idé och ingen produkt och beställs aldrig själv: den ligger inte i Idéer, Design, Samples, Kollektion, Produktion, Foto eller E-com, går inte att välja på en PO-rad eller en sample och har ingen status, säsong, drop eller typ. I arket finns bara namn, kategori, leverantör, storlekar, mått och bilder.
+- Idéer › Grundstyles (referens) listar grundstylarna med idéerna som utgår från dem. Knappen heter "+ Ny idé från …", och "+ Ny grundstyle" skapar en ny referens.
+- "+ Ny variant" på en produkt gör inte längre produkten till grundstyle. Saknas en ren grundstyle skapas den som referens (namn, kategori, leverantör, storlekar och mått kopieras), produkten kopplas dit och ligger kvar i flödet som förut.
+- Äldre data: en produkt som andra styles pekar på som grund visas under "Att dela upp" med knappen "Dela upp – skapa ren grundstyle". Ingenting delas upp automatiskt.
+- Foto: fotosamplen står per färg, en rad per färg med storlek och läge (finns inte, Beställd, På väg, Framme) och när den väntas eller kom. Färgerna kommer från PO-raderna, annars stylens färger. Väljer man läge på en färg utan fotosample skapas den för just den färgen. Hängare väljs fortfarande per produkt.
+
 ## v10.40 (2026-11-30)
 
 Försenade POs går att acceptera, och PO-filen ligger överst i PO:n. Nytt fält på PO: senAccepterad (inget tas bort).

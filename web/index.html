@@ -484,6 +484,11 @@ table.ledger { width: 100%; border-collapse: collapse; min-width: 960px; }
 .es-bokad { background: var(--indigo-soft); } .es-retuscherade { background: var(--ok-soft); color: var(--ok); }
 .foto-inline select { padding: 5px 8px; border: 1px solid var(--line-strong); background: var(--paper); font-size: 14px; }
 .foto-inline input[type="date"] { padding: 4px 6px; border: 1px solid var(--line-strong); background: var(--paper); font-size: 13px; }
+.fcols { display: grid; gap: 4px; }
+.fcol { display: grid; grid-template-columns: 14px minmax(70px, 150px) 74px 116px auto; gap: 6px; align-items: center; }
+.fcol .fcn { font-size: 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foto-inline .fcol select { padding: 3px 6px; font-size: 13px; width: 100%; }
+.fcol .sub { white-space: nowrap; }
 .foto-inline select.fsv-framme { background: var(--ok-soft); border-color: var(--ok); } .foto-inline select.fsv-pavag, .foto-inline select.fsv-bestalld { background: var(--indigo-soft); } .foto-inline select.fsv-saknas { background: var(--late-soft); border-color: var(--late); } .foto-inline select.fsv-befintlig { color: var(--muted); }
 .fs-finns { background: var(--ok-soft); color: var(--ok); } .fs-vantas { background: var(--indigo-soft); color: var(--ink); } .fs-godkand { color: var(--ink); border-color: var(--ink); } .fs-saknas { background: var(--late-soft); color: var(--late); }
 .es-planerade { color: var(--ink); border-color: var(--ink); } .es-fotade { background: var(--indigo-soft); color: var(--ink); } .es-publicerade { background: var(--ok); color: #F8F7F0; } .es-x { color: var(--muted); border: 1px dashed var(--line-strong); }
