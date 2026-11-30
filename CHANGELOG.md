@@ -6,6 +6,19 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.37 (2026-11-30)
+
+Foto följer drops, fotosamplen får tre lägen och e-com-bilder följs inte längre upp. Inga fält tas bort ur databasen – sparade värden för e-com-bilder ligger kvar men visas inte.
+- Foto är uppställd som resten av flödet: säsong, sedan drop (med "i lager senast" och lansering), sedan produkterna. Inom droppen ligger de som har fotosample framme först, ordnade efter hängare, sedan på väg, beställda och ej beställda.
+- Fotosample är ett val per produkt: Beställd, På väg eller Framme. Valet styr stylens fotosamples (en per färg), så Samples och Foto visar samma sak. Finns ingen fotosample skapas den när man väljer – färgerna tas från PO:ns rader, även en preliminär PO.
+- Rail / hängare är ett eget val per produkt: Hängare 1–5 eller fotohänget. Går att välja när fotosamplen är framme. Droppens rubrik visar hur många som hänger på varje hängare.
+- Leverans visar bara när plaggen kommer (datum och dagar kvar, eller "I lagret"). PO-nummer och PO-status är borta ur kolumnen.
+- Kampanjfoto med status och datum är kvar som förut.
+- Foto visar nu nyheter som har en PO, även en preliminär. Tidigare krävdes en lagd PO.
+- Rutorna överst: Fotosample ej beställd, Beställd, På väg, Framme, Framme utan hängare. Siffran vid Foto räknar nyheter med PO utan beställd fotosample.
+- De två listorna längst ner i Foto (Fotohänget och Kollektionshängare) är borta – hängaren står nu på varje produkt. Kollektionshängare finns kvar under Samples.
+- E-com-bilder är borttaget: kolumnerna E-com-plåtning och E-com-bilder i Foto, fälten på stylen, kolumnen E-com-foto och rutan "Saknar e-com-bilder" i E-com, e-com-plåtningen i planeringskalendern och foto-markeringen på lanseringskorten. En produkt räknas som klar för lansering när checklistan är avbockad.
+
 ## v10.36 (2026-11-27)
 
 Livscykeln: en produkt ligger i ett steg i taget. Inga nya fält och inget ändras i befintliga poster – det som ändras är var produkten visas.
