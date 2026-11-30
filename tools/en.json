@@ -1910,7 +1910,10 @@
   "framme": "arrived",
   "(satt under Foto)": "(set under Photo)",
   "Fotosample:": "Photo sample:",
-  "Plats:": "Place:"
+  "Plats:": "Place:",
+  "Produkterna i sina drops. Per produkt: om fotosamplen är beställd, på väg eller framme, vilken hängare den hänger på och när kampanjen fotas. Här ligger nyheter som är godkända eller har en PO.": "The products in their drops. Per product: whether the photo sample is ordered, on its way or arrived, which rail it hangs on and when the campaign is shot. New styles that are approved or have a PO are listed here.",
+  "att fota": "to photograph",
+  "Produkter dyker upp här när de är godkända eller har en PO. Välj \"Alla säsonger\" eller \"Alla typer\" för att se mer.": "Products appear here once they are approved or have a PO. Choose \"All seasons\" or \"All types\" to see more."
  },
  "values": {
   "Storleksset": "Size set",

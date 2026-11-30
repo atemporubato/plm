@@ -677,7 +677,7 @@ import * as P from "./platform.js";
     const forv = p0 && isISO(p0.fotosampleLeverans) ? p0.fotosampleLeverans : sl != null ? addDays(start, sl) : null;
     const last = samplesOfStyle(st._id).slice(-1)[0];
     const made = [];
-    for (const farg of (colours.length ? colours : [""])) {
+    for (const farg of (colours.length ? colours : (st.farger || []).filter(Boolean).length ? (st.farger || []).filter(Boolean) : [""])) {
       const nid = await freshId("samples", D.samples, "S", 3);
       const body = { id: nid, styleId: st._id, produkt: st.namn, version: "Fotosample", leverantor: lev, farg, tygId: st.tygId || (last ? last.tygId : null) || null, material: "", storlek: fotoStdSize(st), sasong: st.sasong || (p0 && p0.sasong) || "", prisBelopp: null, prisValuta: null, status: "Beställd", bestalld: start, ledtid: sl, forvantad: forv, mottagen: null, tracking: "", p1Skickad: null, p2Skickad: null, platsTyp: "", hangare: "", platsNotering: "", beslut: "", utvarderad: false, markt: false, mattGodkanda: null, mattKommentar: "", andringar: "", kommentar: p0 ? "Photo sample for PO " + (p0.nr || p0._id) : "Fotosample", bilder: [], fotosampleViaPo: p0 ? (p0.nr || p0._id) : "", logg: [logEntry("Photo sample ordered" + (p0 ? " via PO " + (p0.nr || p0._id) : "") + (who ? " – initiated by " + who : ""))], andrad: new Date().toISOString() };
       if (await create("samples", nid, body)) { if (!byId(D.samples, nid)) D.samples.push(Object.assign({}, body, { _id: nid })); made.push(nid); }
@@ -2546,7 +2546,7 @@ import * as P from "./platform.js";
   // ---------- FOTO (Oliver) ----------
   // Foto följer samma upplägg som resten av flödet: säsong → drop → produkter. Per produkt: när plaggen kommer,
   // fotosamplen (beställd, på väg, framme), vilken hängare den hänger på och kampanjfotot.
-  const fotoScope = (s, typ) => !s.grund && !["Kastad", "Pausad"].includes(styleStatusNorm(s.status)) && !isIdea(s) && (typ === "alla" || isNewStyle(s)) && iProduktion(s);
+  const fotoScope = (s, typ) => !s.grund && !["Kastad", "Pausad"].includes(styleStatusNorm(s.status)) && !isIdea(s) && (typ === "alla" || isNewStyle(s)) && (styleStatusNorm(s.status) === "Godkänd" || iProduktion(s));
   const FotoView = {
     mount(root) {
       const st = UI.foto;
@@ -2564,7 +2564,7 @@ import * as P from "./platform.js";
       this.segTyp = makeSeg([["Nyhet", "New styles"], ["alla", "All types"]], st, "typ", upd);
       this.count = h("span", { class: "count" });
       this.body = h("div", { style: "display:grid;gap:26px" });
-      root.append(h("p", { class: "lede", text: "The products in their drops. Per product: when the garments arrive, whether the photo sample is ordered, on its way or arrived, which rail it hangs on and when the campaign is shot. New styles that have a PO, even a preliminary one, are listed here." }),
+      root.append(h("p", { class: "lede", text: "The products in their drops. Per product: whether the photo sample is ordered, on its way or arrived, which rail it hangs on and when the campaign is shot. New styles that are approved or have a PO are listed here." }),
         this.strip.el, h("section", { class: "filters", "aria-label": "Filter" }, q, this.fSeason.el, this.segTyp.el, this.count), this.body);
     },
     update() {
@@ -2596,7 +2596,6 @@ import * as P from "./platform.js";
         const box = h("section", { class: "drop" + (isRest ? " nodrop" : "") });
         const head = h("div", { class: "drop-head" }, h("h3", { text: d.namn }));
         const meta = h("div", { class: "drop-meta" });
-        if (isISO(d.klartSenast)) meta.append(h("span", null, "In stock by ", h("span", { class: "mono", text: fmtDate(d.klartSenast) })));
         if (isISO(d.lansering)) meta.append(h("span", null, "Launch ", h("span", { class: "mono", text: fmtDate(d.lansering) })));
         const n = (v) => items.filter((s) => V.get(s._id) === v).length;
         const bits = [n("framme") ? n("framme") + " arrived" : "", n("pavag") ? n("pavag") + " on their way" : "", n("bestalld") ? n("bestalld") + " ordered" : "", items.filter(saknas).length ? items.filter(saknas).length + " not ordered" : ""].filter(Boolean);
@@ -2604,18 +2603,13 @@ import * as P from "./platform.js";
         const rails = new Map(); for (const s of items) for (const x of got(s)) { const r = railText(railOf(x)); if (r) rails.set(r, (rails.get(r) || 0) + 1); }
         if (rails.size) meta.append(h("span", { class: "sub", text: [...rails.entries()].sort((a, b) => a[0].localeCompare(b[0], "sv")).map(([r, c]) => r + ": " + c).join(" · ") }));
         head.append(meta); box.append(head);
-        const { t, tb } = table([["Product"], ["Delivery"], ["Fotosample"], ["Rail / hanger"], ["Campaign shoot"], ["Note"]]);
+        const { t, tb } = table([["Product"], ["Fotosample"], ["Rail / hanger"], ["Campaign shoot"], ["Note"]]);
         items.slice().sort((x, y) => vRank[V.get(x._id)] - vRank[V.get(y._id)] || railKey(x) - railKey(y) || (x.namn || "").localeCompare(y.namn || "", "sv")).forEach((s) => {
           const v = V.get(s._id), xs = fotoLive(s), g = got(s);
           const img = styleImage(s);
           const mk = (el) => { if (ro) el.disabled = true; return el; };
           const save = (patch, logText) => write("styles", s._id, Object.assign({ andrad: new Date().toISOString() }, patch, logText ? { logg: (s.logg || []).concat(logEntry(logText)) } : {}));
-          // Leverans: bara när plaggen kommer
           const pos = uniq(poLinesOf(s._id).map((x) => x.po._id)).map((id) => byId(D.po, id)).filter((p) => p && poStatusNorm(p.status) !== "Avbruten");
-          const inne = pos.filter((p) => poStatusNorm(p.status) === "Inlevererad");
-          const es = pos.filter((p) => poStatusNorm(p.status) !== "Inlevererad").map(poEta).filter(Boolean).sort();
-          const poTitle = pos.map((p) => p.nr || p._id).join(", ");
-          const levCell = td("Delivery", null, es[0] ? h("div", { title: poTitle }, h("div", { class: "mono", text: fmtDate(es[0]) }), h("div", { class: "days " + (diffDays(es[0]) < 0 ? "late" : diffDays(es[0]) <= 14 ? "soon" : ""), text: fmtDays(diffDays(es[0])) })) : inne.length ? h("div", { title: poTitle }, h("span", { class: "pill ts-ok", text: "In warehouse" }), inne.map((p) => p.inlevDatum).filter(isISO).sort()[0] ? h("div", { class: "sub mono", text: fmtDate(inne.map((p) => p.inlevDatum).filter(isISO).sort()[0]) }) : null) : h("span", { class: "muted", title: poTitle, text: "date missing" }));
           // Fotosample: beställd, på väg eller framme
           const fsel = mk(selectEl("fs_" + s._id, (xs.length ? [] : [["", isNewStyle(s) ? "– not ordered" : "Existing product – not needed"]]).concat(FOTO_VAL), v));
           fsel.classList.add("fsv-" + (v || (isNewStyle(s) ? "saknas" : "befintlig")));
@@ -2625,8 +2619,7 @@ import * as P from "./platform.js";
           const exp = xs.filter(isWaiting).map(expected).filter(Boolean).sort()[0];
           const mot = g.map((x) => x.mottagen).filter(isISO).sort()[0];
           const info = [strl ? "Size " + strl : "", v === "framme" && mot ? "arrived " + fmtDate(mot) : "", v && v !== "framme" && exp ? "expected " + fmtDate(exp) : ""].filter(Boolean).join(" · ");
-          if (info) fotoCell.append(h("div", { class: "sub", text: info }));
-          if (xs.length) fotoCell.append(h("div", { class: "sub" }, xs.map((x, i) => h("button", { class: "linkish", type: "button", text: (i ? " · " : "") + x._id + (sampleFarg(x) ? " " + sampleFarg(x) : ""), onclick: (e) => { e.stopPropagation(); openSample(x._id); } }))));
+          if (xs.length) fotoCell.append(h("div", { class: "sub" }, xs.map((x, i) => h("button", { class: "linkish", type: "button", title: sampleFarg(x) || "", text: (i ? " · " : "") + x._id, onclick: (e) => { e.stopPropagation(); openSample(x._id); } })), info ? " · " + info : ""));
           else if (v) fotoCell.append(h("div", { class: "sub", text: "per PO " + pos.filter((p) => fotoPoNorm(p.fotosample)).map((p) => p.nr || p._id).join(", ") }));
           // Hängare: går att välja när fotosamplen är framme
           const cur = uniq(g.map(railOf));
@@ -2644,8 +2637,8 @@ import * as P from "./platform.js";
           kdt.addEventListener("change", () => save({ kampanjDatum: kdt.value || null }));
           note.addEventListener("change", () => save({ fotoNotering: note.value.trim() }));
           tb.append(h("tr", { tabIndex: 0, dataset: { style: s._id } },
-            td("", "c-main", h("div", { style: "display:flex;gap:10px;align-items:flex-start" }, img ? h("img", { class: "rowthumb", style: "margin-top:0", src: imgUrl(img), alt: "", loading: "lazy", onclick: (e) => { e.stopPropagation(); openLightbox(styleAllImages(s), img); } }) : null, h("div", null, h("div", { class: "prod", text: s.namn }), h("div", { class: "sub", text: [s.leverantor, typLabel(s), styleKategori(s), (s.farger || []).join(", ")].filter(Boolean).join(" · ") })))),
-            levCell, fotoCell, railCell,
+            td("", "c-main", h("div", { style: "display:flex;gap:10px;align-items:flex-start" }, img ? h("img", { class: "rowthumb", style: "margin-top:0", src: imgUrl(img), alt: "", loading: "lazy", onclick: (e) => { e.stopPropagation(); openLightbox(styleAllImages(s), img); } }) : null, h("div", null, h("div", { class: "prod", text: s.namn }), h("div", { class: "sub", text: [st.typ === "alla" ? typLabel(s) : "", (s.farger || []).join(", ")].filter(Boolean).join(" · ") }), hasPlacedPo(s) ? h("div", null, h("span", { class: "pill ts-ok", text: tv("PO lagd") })) : null))),
+            fotoCell, railCell,
             td("Campaign shoot", "foto-inline", h("div", { style: "display:grid;gap:4px" }, ksel, kdt)),
             td("Note", "foto-inline", note)));
         });
@@ -2666,7 +2659,7 @@ import * as P from "./platform.js";
         if (rest.length) sec.append(dropBox({ namn: "No drop", sasong: se }, rest, true));
         this.body.append(sec);
       }
-      if (!list.length) this.body.append(h("div", { class: "empty" }, h("strong", { text: "No " + (st.typ === "alla" ? "products" : "new styles") + " with a PO" + (season ? " in " + season : "") }), h("span", { text: "Products appear here once they are on a PO, even a preliminary one. Choose \"All seasons\" or \"All types\" to see more." })));
+      if (!list.length) this.body.append(h("div", { class: "empty" }, h("strong", { text: "No " + (st.typ === "alla" ? "products" : "new styles") + " to photograph" + (season ? " in " + season : "") }), h("span", { text: "Products appear here once they are approved or have a PO. Choose \"All seasons\" or \"All types\" to see more." })));
       this.count.textContent = list.length + (st.typ === "alla" ? " products" : " new styles") + (season ? " in " + season : " (all seasons)");
     }
   };

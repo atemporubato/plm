@@ -6,6 +6,14 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.38 (2026-11-30)
+
+Foto nedskalad: PO:n är inte det viktiga där, fotosamplen kommer oftast långt före. Inga fält ändras.
+- Kolumnen Leverans är borta. I stället står en markering "PO lagd" under produktnamnet när produkten har en lagd PO – annars ingenting.
+- Foto visar nyheter så fort de är godkända, inte först när de har en PO.
+- Mindre text per rad: under produktnamnet står bara färgerna (typ visas bara i läget Alla typer), och under fotosample-valet en enda rad med sample-ID, storlek och datum. Droppens rubrik visar lansering och antal, inte "i lager senast".
+- Beställs en fotosample för en produkt utan PO-rader skapas en per färg på stylen.
+
 ## v10.37 (2026-11-30)
 
 Foto följer drops, fotosamplen får tre lägen och e-com-bilder följs inte längre upp. Inga fält tas bort ur databasen – sparade värden för e-com-bilder ligger kvar men visas inte.
