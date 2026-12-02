@@ -166,7 +166,7 @@ import * as P from "./platform.js";
   const UI = {
     tab: "samples",
     bibliotek: { view: null, mode: "styles", q: "", season: "", kat: "", lev: "", status: "alla" },
-    samples: { view: null, status: "aktiva", q: "", lev: "", season: "", plats: "", group: "kategori" },
+    samples: { view: null, status: ST_REDO, q: "", lev: "", season: "", plats: "", group: "kategori" },
     drops: { season: "" },
     styles: { view: null, status: "aktiva", q: "", lev: "", season: "" },
     prod: { view: null, status: "aktiva", q: "", lev: "", season: "" },
@@ -188,6 +188,7 @@ import * as P from "./platform.js";
       if (saved.tab) UI.tab = saved.tab;
       if (saved.bibliotek) Object.assign(UI.bibliotek, saved.bibliotek, { view: null, q: "" });
       if (saved.samples) Object.assign(UI.samples, saved.samples, { view: null, q: "" });
+      if (UI.samples.status === "aktiva") UI.samples.status = ST_REDO; // "Aktiva" finns inte längre (v10.42)
       if (saved.drops) Object.assign(UI.drops, saved.drops);
       if (saved.styles) Object.assign(UI.styles, saved.styles, { view: null, q: "" });
       if (saved.prod) Object.assign(UI.prod, saved.prod, { view: null, q: "" });
@@ -1136,7 +1137,7 @@ import * as P from "./platform.js";
       this.fLev = filterSelect("f_s_lev", "All suppliers", st, "lev", upd);
       this.fSeason = filterSelect("f_s_season", "All seasons", st, "season", upd);
       this.fPlats = filterSelect("f_s_plats", "All locations", st, "plats", upd);
-      this.seg = makeSeg([["aktiva", "Active"], [ST_REDO, "Redo för sampling"], ["Beställd", "Beställd"], ["Skickad", "Skickad"], ["Problem", "Problem"], ["Mottagen", "Mottagen"], ["hangare", "Collection rail"], ["produktion", "Gone to production"], ["arkiv", "Arkiv"], ["alla", "All"]], st, "status", upd);
+      this.seg = makeSeg([[ST_REDO, "Redo för sampling"], ["Beställd", "Beställd"], ["Skickad", "Skickad"], ["Problem", "Problem"], ["Mottagen", "Mottagen"], ["hangare", "Collection rail"], ["produktion", "Gone to production"], ["arkiv", "Arkiv"], ["alla", "All"]], st, "status", upd);
       const grp = selectEl("f_s_group", [["kategori", "Group by category"], ["style", "Group by style"], ["sasong", "Group by season"], ["lev", "Group by supplier"], ["none", "No grouping"]], st.group);
       grp.addEventListener("change", () => { st.group = grp.value; upd(); });
       this.count = h("span", { class: "count" });
@@ -1150,7 +1151,7 @@ import * as P from "./platform.js";
       const open = (e) => { if (e.target.closest("input, button")) return; const tr = e.target.closest("tr[data-id], tr[data-group]"); if (!tr) return; if (tr.dataset.id) openSample(tr.dataset.id); else { const k = tr.dataset.group; if (expanded.has(k)) expanded.delete(k); else expanded.add(k); this.update(); } };
       this.cards.addEventListener("click", open);
       this.cards.addEventListener("keydown", (e) => { if (e.key === "Enter") open(e); });
-      root.append(h("p", { class: "lede", text: "Samples for products that are not finished yet. Once the product has a PO – even a preliminary one – it leaves sampling and its samples move to \"Gone to production\". A sample that is still on its way or waiting to be evaluated stays until it has been handled. Paused and dropped samples sit in the Archive and can be picked up again. The intended season is set on each sample." }),
+      root.append(h("p", { class: "lede", text: "Samples for products that are not finished yet. Once the product has a PO – even a preliminary one – it leaves sampling and its samples move to \"Gone to production\". A sample that is still on its way or waiting to be evaluated stays until it has been handled. \"Ready for sampling\" holds the ideas where a sample can be ordered and the samples that are ready to be ordered. Paused and dropped samples sit in the Archive and can be picked up again. The intended season is set on each sample." }),
         this.strip.el, this.bar = h("section", { class: "filters sticky-bar", "aria-label": "Filter" }, q, this.fLev.el, this.fSeason.el, this.fPlats.el, this.seg.el, grp, h("label", { class: "checkline" }, this.allBox, "Select all visible"), this.count), this.tray, this.cards, this.empty);
       const setStick = () => { if (this.bar) document.documentElement.style.setProperty("--stick", (this.bar.offsetHeight - 2) + "px"); };
       setStick(); window.addEventListener("resize", setStick); setTimeout(setStick, 300);
@@ -1175,8 +1176,7 @@ import * as P from "./platform.js";
             else if (st.status === "hangare") { const stx = styleOf(s); if (!(stx && beslutNorm(s.beslut) === "Godkänd" && HANGER_STYLE.includes(styleStatusNorm(stx.status)) && s.status !== "Returnerad")) return false; }
             else if (st.status === "alla") {}
             else if (done || isArchived(s)) return false;
-            else if (st.status === "aktiva" && !ACTIVE.includes(s.status)) return false;
-            else if (st.status !== "aktiva" && s.status !== st.status) return false;
+            else if (s.status !== st.status) return false;
         }
         if (st.lev && s.leverantor !== st.lev) return false;
         if (st.season && seasonOf(s) !== st.season) return false;
@@ -1226,9 +1226,11 @@ import * as P from "./platform.js";
       }
       if (st.status === "hangare" && !st.view) { cards.length = 0; cards.push(hangerCard(st.season || "")); }
       if (st.view === "ideer") { cards.length = 0; cards.push(inboxCard(inbox, true)); }
-      else if (inbox.length && !st.view && st.status === "aktiva" && !st.q) cards.unshift(inboxCard(inbox, false));
+      // Redo för sampling: idéerna där sample kan beställas ligger överst, följt av de samples som är klara att beställas.
+      const redoInbox = !st.view && st.status === ST_REDO && !st.q ? inbox.filter((x) => (!st.lev || x.leverantor === st.lev) && (!st.season || (x.sasong || "") === st.season)) : [];
+      if (redoInbox.length) cards.unshift(inboxCard(redoInbox, false));
       this.cards.replaceChildren(...cards);
-      this.empty.hidden = list.length > 0 || st.status === "hangare" || st.view === "ideer";
+      this.empty.hidden = list.length > 0 || redoInbox.length > 0 || st.status === "hangare" || st.view === "ideer";
       if (!list.length) {
         this.empty.replaceChildren(...(!loaded.has("samples")
           ? [h("strong", { text: db ? "Loading samples …" : "No samples to show" }), h("span", { text: db ? "The list fills in as soon as the database responds." : "Open the page through the link in Claude." })]

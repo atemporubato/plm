@@ -1983,7 +1983,8 @@
   "idé totalt": "idea in total",
   "idéer totalt": "ideas in total",
   "fotosample": "photo sample",
-  "fotosample i storlek": "photo sample in size"
+  "fotosample i storlek": "photo sample in size",
+  "Samples för produkter som inte är färdiga än. När produkten har fått en PO – även en preliminär – lämnar den samplingen och dess samples flyttar till \"Gått till produktion\". En sample som fortfarande är på väg eller ska utvärderas ligger kvar tills den är hanterad. Under \"Redo för sampling\" ligger idéerna där en sample kan beställas och de samples som är klara att beställas. Pausade och kastade samples ligger i Arkiv och kan plockas upp igen. Tilltänkt säsong sätts på varje sample.": "Samples for products that are not finished yet. Once the product has a PO – even a preliminary one – it leaves sampling and its samples move to \"Gone to production\". A sample that is still on its way or waiting to be evaluated stays until it has been handled. \"Ready for sampling\" holds the ideas where a sample can be ordered and the samples that are ready to be ordered. Paused and dropped samples sit in the Archive and can be picked up again. The intended season is set on each sample."
  },
  "values": {
   "Storleksset": "Size set",

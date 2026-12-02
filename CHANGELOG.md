@@ -6,6 +6,13 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.42 (2026-12-02)
+
+Samples: filtret "Aktiva" är borta. Ingen data ändras.
+- "Aktiva" visade rutan "Sample kan beställas" med idéer som inte fanns under "Redo för sampling". Nu ligger de idéerna överst under "Redo för sampling", följt av de samples som är klara att beställas.
+- "Redo för sampling" är första läget och det man landar i. En sparad inställning på "Aktiva" flyttas dit.
+- Leverantörs- och säsongsfiltret gäller även idéerna i rutan. Sifferrutorna överst fungerar som förut.
+
 ## v10.41 (2026-11-30)
 
 Grundstyle är en ren referens, och fotosamples står per färg. Inga fält tas bort. Nya styles kan skapas med grund: true; inget i befintlig data ändras av sig självt.
