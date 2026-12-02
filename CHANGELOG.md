@@ -6,6 +6,12 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.43 (2026-12-02)
+
+Kollektion: idéer syns redan från första steget. Ingen data ändras.
+- Steg-filtret i Kollektion har en ny ruta, "Idé", för idéer som inte är redo för design. Tidigare började Kollektion vid Design, så en ny idé syntes inte i sin säsong och drop.
+- Rutan är ibockad som standard, även för den som har ett sparat urval sedan tidigare. Idéerna visas med samma streckade ram som plagg under design och sampling.
+
 ## v10.42 (2026-12-02)
 
 Samples: filtret "Aktiva" är borta. Ingen data ändras.

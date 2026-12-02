@@ -2429,13 +2429,14 @@ import * as P from "./platform.js";
 
   // ---------- KOLLEKTION (Carl) ----------
   // Kollektionens steg: från "Idé redo att designa" och framåt. Råa idéer och kastade stylar hör inte hit.
-  const VIS_STEG = [["design", "Design"], ["sampling", "Sampling"], ["godkand", "Godkänd"], ["bestalld", "Beställd"], ["pausad", "Pausad"]];
-  const VIS_STEG_STD = { design: true, sampling: true, godkand: true, bestalld: true, pausad: false };
-  const visSteg = (s) => { if (s.grund) return null; const x = styleStatusNorm(s.status); return x === ST_DESIGN ? "design" : x === ST_KANBEST || x === "Sampling" ? "sampling" : x === "Godkänd" ? "godkand" : ["PO lagd", "I produktion", "Levererad"].includes(x) ? "bestalld" : x === "Pausad" ? "pausad" : null; };
+  const VIS_STEG = [["ide", "Idea"], ["design", "Design"], ["sampling", "Sampling"], ["godkand", "Godkänd"], ["bestalld", "Beställd"], ["pausad", "Pausad"]];
+  const VIS_STEG_STD = { ide: true, design: true, sampling: true, godkand: true, bestalld: true, pausad: false };
+  const visSteg = (s) => { if (s.grund) return null; const x = styleStatusNorm(s.status); return x === ST_IDE ? "ide" : x === ST_DESIGN ? "design" : x === ST_KANBEST || x === "Sampling" ? "sampling" : x === "Godkänd" ? "godkand" : ["PO lagd", "I produktion", "Levererad"].includes(x) ? "bestalld" : x === "Pausad" ? "pausad" : null; };
   const KollView = {
     mount(root) {
       const st = UI.koll;
       if (!st.steg || typeof st.steg !== "object") st.steg = Object.assign({}, VIS_STEG_STD);
+      for (const [k] of VIS_STEG) if (typeof st.steg[k] !== "boolean") st.steg[k] = VIS_STEG_STD[k]; // nya steg får sitt standardläge även i ett sparat urval
       if (!Array.isArray(st.av)) st.av = [];
       for (const k of ["seasons", "avDrop", "avKat", "avTyp"]) if (!Array.isArray(st[k])) st[k] = [];
       st.kat = ""; st.typ = "alla"; // de gamla rullistorna är ersatta av rutorna
@@ -2445,7 +2446,7 @@ import * as P from "./platform.js";
       this.count = h("span", { class: "count" });
       this.stats = h("div", { class: "koll-stats" });
       this.body = h("div", { style: "display:grid;gap:26px" });
-      root.append(h("p", { class: "lede", text: "The collection in pictures, from idea ready for design onwards. Tick season, drop, stage, category and type – and single garments under Choose garments – to see what a drop could look like. Board shows only the images. The selection is your own and changes nothing for anyone else." }),
+      root.append(h("p", { class: "lede", text: "The collection in pictures, from the first idea onwards. Tick season, drop, stage, category and type – and single garments under Choose garments – to see what a drop could look like. Board shows only the images. The selection is your own and changes nothing for anyone else." }),
         h("section", { class: "filters", "aria-label": "Filter" }, this.seg.el, this.count), this.vis, this.stats, this.body);
     },
     seasonInView() {
@@ -2578,7 +2579,7 @@ import * as P from "./platform.js";
       const fs = fotoState(s);
       const allImgs = styleAllImages(s);
       const g = grundOf(s);
-      const b = h("button", { class: "pcard" + (["design", "sampling"].includes(visSteg(s)) ? " tent" : ""), type: "button", onclick: () => openStyle(s._id) },
+      const b = h("button", { class: "pcard" + (["ide", "design", "sampling"].includes(visSteg(s)) ? " tent" : ""), type: "button", onclick: () => openStyle(s._id) },
         h("div", { class: "pimg" }, img ? h("img", { src: imgUrl(img), alt: s.namn, loading: "lazy", class: sim ? "sim" : null, onerror: (e) => { const el = e.target; if (/^https?:/.test(String(img))) el.replaceWith(h("span", { class: "noimg", text: "The image from Shopify could not be shown – press \"Fetch Shopify images\"" })); } }) : emptyTile(s, xs), styleStatusPill(s), h("span", { class: "typtag t-" + slug(s.typ || "Nyhet"), text: typLabel(s) }), sim ? h("span", { class: "simtag", title: shopTitle(s), text: "Similar product" }) : null, (() => { const fb = s.fargBilder && typeof s.fargBilder === "object" ? uniq(Object.values(s.fargBilder)) : []; const rest = (fb.length ? fb : allImgs.filter((x) => !(x === shopUrl(s) && docImages(s).length))).filter((x) => x !== img); if (!rest.length) return null; const visa = rest.slice(0, 3); return h("span", { class: "pthumbs" }, rest.length > visa.length ? h("span", { class: "more", text: "+" + (rest.length - visa.length) }) : null, visa.slice().reverse().map((x) => h("img", { src: imgUrl(x), alt: "", loading: "lazy", onerror: (e) => e.target.remove() }))); })(), g ? h("span", { class: "grundtag", text: "Variant of " + g.namn }) : imageSource(s) ? h("span", { class: "grundtag", text: imageSource(s) === "Shopify" ? (s.shopifyBild && s.shopifyBild.likhet === "liknande" ? "Similar · Shopify" : "Shopify") : imageSource(s) }) : null),
         h("div", { class: "pbody" }, h("span", { class: "pname", text: s.namn }), h("span", { class: "psub lev", text: [s.leverantor, styleKategori(s), styleTyg(s)].filter(Boolean).join(" · ") }),
           (s.farger || []).length ? h("span", { class: "psub", text: s.farger.join(", ") }) : null,
