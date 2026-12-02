@@ -61,6 +61,12 @@ import * as P from "./platform.js";
   const SIZE_PRESETS = [["XS–XXL", "XS, S, M, L, XL, XXL"], ["44–58", "44, 46, 48, 50, 52, 54, 56, 58"], ["One size", "One size"]];
   const defaultSizes = (kategori) => (["Byxor", "Skrädderi"].includes(kategori) ? ["44", "46", "48", "50", "52", "54", "56", "58"] : ["Skjortor", "Stickat & Jersey", "Ytterplagg"].includes(kategori) ? ["XS", "S", "M", "L", "XL", "XXL"] : []);
   const sizesOf = (st) => (st && st.storlekar && st.storlekar.length ? st.storlekar : defaultSizes(st && st.kategori));
+  // PO-rader som har ett antal men ingen fördelning per storlek. Plagg utan storlekar (accessoarer) räknas inte.
+  const poSizeMissing = (p) => ((p && p.rader) || []).filter((r) => {
+    if (!((num(r.antal) || 0) > 0)) return false;
+    if (Object.values(r.perStorlek || {}).some((v) => (num(v) || 0) > 0)) return false;
+    return (r.storlekar && r.storlekar.length ? r.storlekar : sizesOf(byId(D.styles, r.styleId))).length > 0;
+  });
   const LAGE_TEXT = { gron: "On track", gul: "Tight", rod: "Will be late", okand: "Date missing", ingen: "Set date", paus: "Pausad", skip: "Kastad" };
   const LAGE_ORDER = { rod: 0, gul: 1, okand: 2, gron: 3, ingen: 4, klar: 5, paus: 6, skip: 7 };
   const DROP_NAMES = ["Drop 1", "Drop 2", "Drop 3", "RYC", "Tailoring", "Core"];
@@ -1656,7 +1662,9 @@ import * as P from "./platform.js";
     const s = poStatusNorm(p.status), g = poGroup(p);
     const pill = h("span", { class: "pill pg-" + (s === "Inlevererad" ? "done" : g), text: PO_STAGE_TEXT[s] || s });
     const l = poLate(p), la = poArrivedLate(p);
+    const sm = ["Placeholder", "Inlevererad", "Avbruten"].includes(s) ? 0 : poSizeMissing(p).length;
     return h("span", { style: "display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap" }, pill, l ? poLatePill(p, l) : null,
+      sm ? h("span", { class: "pill s-Problem", title: "Quantity per size is not filled in on " + sm + (sm === 1 ? " line" : " lines") + ". Open the PO and fill it in.", text: "sizes missing" }) : null,
       la ? h("span", { class: "pill", title: "Arrived " + fmtDate(poArrived(p)) + " – In stock by was " + fmtDate(la.klart) + " (" + [la.drop.sasong, la.drop.namn].filter(Boolean).join(" ") + ")", text: "arrived " + la.dagar + " d late" }) : null);
   }
   const ProdView = {
@@ -2290,7 +2298,8 @@ import * as P from "./platform.js";
           if (flyttaStyles) changes.push("Styles on the PO moved to " + o.drop);
           if (!(await write("po", cur._id, Object.assign({}, o, { andrad: now, logg: (cur.logg || []).concat(changes.map(logEntry)) })))) return;
           Object.assign(cur, o);
-          toast("Saved");
+          const smN = poStatusNorm(o.status) === "Placeholder" ? 0 : poSizeMissing({ rader }).length;
+          toast(smN ? "Saved – but sizes are missing on " + smN + (smN === 1 ? " line" : " lines") : "Saved");
         }
         // reflect on styles: PO number, colours, sizes, status
         const active = !PO_DRAFT.includes(o.status);
@@ -2341,7 +2350,12 @@ import * as P from "./platform.js";
       canWrite && db ? (lateOk
         ? h("button", { class: "btn small", id: "btnLateUndo", type: "button", text: "Undo", title: "The flag comes back", onclick: async (e) => { e.target.disabled = true; if (await unacceptLate(po)) openPo(po._id); else e.target.disabled = false; } })
         : h("button", { class: "btn small", id: "btnLateOk", type: "button", text: "Accept delay", title: "The flag goes away and the delay stays as a marker on the PO. If the delivery gets even later, the flag comes back.", onclick: async (e) => { e.target.disabled = true; if (await acceptLate(po)) openPo(po._id); else e.target.disabled = false; } })) : null);
-    const body = [...kvs, lateBar, fileBar, inlevBar, form, linesSec, attSec].filter(Boolean);
+    // Storlekar: en PO ska visa vad som är beställt per storlek. Saknas det står det överst.
+    const smRows = isNew ? [] : poSizeMissing(po);
+    const prelim = poStatusNorm(po.status) === "Placeholder";
+    const sizeBar = !smRows.length ? null : h("div", { id: "poSizeNote", class: prelim ? "" : "flagnote", style: prelim ? "border:1px solid var(--line);padding:10px 14px;font-size:14px" : "" },
+      h("b", { text: "Sizes missing: " }), smRows.length + " of " + (po.rader || []).length + ((po.rader || []).length === 1 ? " line" : " lines") + " have a quantity but no split per size (" + uniq(smRows.map((r) => [r.produkt, r.farg].filter(Boolean).join(" – "))).join(", ") + "). " + (prelim ? "Fill in the quantity per size before the PO is confirmed." : "Fill in the quantity per size on the lines below – otherwise it does not show what has been ordered, and the PO file comes out without sizes."));
+    const body = [...kvs, lateBar, sizeBar, fileBar, inlevBar, form, linesSec, attSec].filter(Boolean);
     const noteIn = attachMentions(inp("f_pnote", "", { placeholder: NOTE_PH, autocomplete: "off" }));
     const addNote = async () => { if (!isNew) await addComment("po", current(), noteIn); };
     noteIn.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addNote(); } });

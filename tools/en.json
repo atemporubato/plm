@@ -1985,7 +1985,17 @@
   "fotosample": "photo sample",
   "fotosample i storlek": "photo sample in size",
   "Samples för produkter som inte är färdiga än. När produkten har fått en PO – även en preliminär – lämnar den samplingen och dess samples flyttar till \"Gått till produktion\". En sample som fortfarande är på väg eller ska utvärderas ligger kvar tills den är hanterad. Under \"Redo för sampling\" ligger idéerna där en sample kan beställas och de samples som är klara att beställas. Pausade och kastade samples ligger i Arkiv och kan plockas upp igen. Tilltänkt säsong sätts på varje sample.": "Samples for products that are not finished yet. Once the product has a PO – even a preliminary one – it leaves sampling and its samples move to \"Gone to production\". A sample that is still on its way or waiting to be evaluated stays until it has been handled. \"Ready for sampling\" holds the ideas where a sample can be ordered and the samples that are ready to be ordered. Paused and dropped samples sit in the Archive and can be picked up again. The intended season is set on each sample.",
-  "Kollektionen i bild, från första idé och framåt. Bocka i säsong, drop, steg, kategori och typ – och enskilda plagg under Välj plagg – för att se hur en drop kan se ut. Board visar bara bilderna. Urvalet är ditt eget och ändrar ingenting för andra.": "The collection in pictures, from the first idea onwards. Tick season, drop, stage, category and type – and single garments under Choose garments – to see what a drop could look like. Board shows only the images. The selection is your own and changes nothing for anyone else."
+  "Kollektionen i bild, från första idé och framåt. Bocka i säsong, drop, steg, kategori och typ – och enskilda plagg under Välj plagg – för att se hur en drop kan se ut. Board visar bara bilderna. Urvalet är ditt eget och ändrar ingenting för andra.": "The collection in pictures, from the first idea onwards. Tick season, drop, stage, category and type – and single garments under Choose garments – to see what a drop could look like. Board shows only the images. The selection is your own and changes nothing for anyone else.",
+  "Antal per storlek är inte ifyllt på": "Quantity per size is not filled in on",
+  ". Öppna PO:n och fyll i.": ". Open the PO and fill it in.",
+  "storlekar saknas": "sizes missing",
+  "Sparat – men storlekar saknas på": "Saved – but sizes are missing on",
+  "Storlekar saknas:": "Sizes missing:",
+  "har ett antal men ingen fördelning per storlek (": "have a quantity but no split per size (",
+  "Fyll i antal per storlek innan PO:n bekräftas.": "Fill in the quantity per size before the PO is confirmed.",
+  "Fyll i antal per storlek på raderna nedan – annars syns inte vad som är beställt, och PO-filen blir utan storlekar.": "Fill in the quantity per size on the lines below – otherwise it does not show what has been ordered, and the PO file comes out without sizes.",
+  "rad": "line",
+  "rader": "lines"
  },
  "values": {
   "Storleksset": "Size set",

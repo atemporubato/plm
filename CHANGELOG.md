@@ -8,9 +8,10 @@ Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt helta
 
 ## v10.43 (2026-12-02)
 
-Kollektion: idéer syns redan från första steget. Ingen data ändras.
+Kollektion visar idéer från första steget, och en PO visar när storlekar saknas. Ingen data ändras.
 - Steg-filtret i Kollektion har en ny ruta, "Idé", för idéer som inte är redo för design. Tidigare började Kollektion vid Design, så en ny idé syntes inte i sin säsong och drop.
 - Rutan är ibockad som standard, även för den som har ett sparat urval sedan tidigare. Idéerna visas med samma streckade ram som plagg under design och sampling.
+- PO: saknar en rad antal per storlek står det överst i PO:n ("Storlekar saknas"), med vilka rader det gäller. Bekräftade POs får också markeringen "storlekar saknas" på kortet i Produktion, och den som sparar får veta det. Preliminära POs får bara en neutral påminnelse. Plagg utan storlekar räknas inte.
 
 ## v10.42 (2026-12-02)
 
