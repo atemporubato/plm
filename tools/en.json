@@ -1995,7 +1995,8 @@
   "Fyll i antal per storlek innan PO:n bekräftas.": "Fill in the quantity per size before the PO is confirmed.",
   "Fyll i antal per storlek på raderna nedan – annars syns inte vad som är beställt, och PO-filen blir utan storlekar.": "Fill in the quantity per size on the lines below – otherwise it does not show what has been ordered, and the PO file comes out without sizes.",
   "rad": "line",
-  "rader": "lines"
+  "rader": "lines",
+  "Automatisk EAN-tilldelning är pausad. EAN tilldelas med knappen på stylen.": "Automatic EAN assignment is paused. EANs are assigned with the button on the style."
  },
  "values": {
   "Storleksset": "Size set",

@@ -77,6 +77,9 @@ import * as P from "./platform.js";
   const PO_COMMITTED = ["PO bekräftad", "I produktion", "Skickad", "Inlevererad"];
   const PO_PLANNED = ["Placeholder", "Inskickad", "Problem"];
   const PO_DRAFT = ["Placeholder", "Avbruten"];
+  // Automatisk EAN-tilldelning är pausad (v10.44): att spara en PO drar inga nummer ur GS1-serien.
+  // EAN tilldelas bara med knappen på stylen. Sätt till false för att slå på automatiken igen.
+  const EAN_AUTO_PAUSAD = true;
   const LIB_XLSX = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";
   const PO_DEFAULTS = { customer: "Dannefalk & Pers AB", email: "info@atemporubato.com", tel: "0046707994668 / 0046708341212", delivery: "Enhagsslingan 4, 187 40 Täby", invoice: "Strindbergsgatan 31, 115 31 Stockholm — EMAIL INVOICE TO: INVOICE@ATEMPORUBATO.COM", nyAdressFran: "2027-01-01", delivery2027: "Söder Mälarstrand 21, 118 20 Stockholm, Sweden", invoice2027: "Söder Mälarstrand 21, 118 20 Stockholm, Sweden — EMAIL INVOICE TO: INVOICE@ATEMPORUBATO.COM", label: "Put on labels and barcodes delivered by customer (Rubato)" };
   const PRIORITET = ["Hög", "Normal", "Låg"];
@@ -2221,7 +2224,7 @@ import * as P from "./platform.js";
     }
     function renderEan() {
       eanSec.replaceChildren(h("h3", { class: "sec-title", text: "EAN per SKU" }));
-      if (isNew) { eanSec.append(h("p", { class: "hint", text: "When the PO is saved every SKU (product × colour × size) gets an EAN from your GS1 range. Placeholders get EAN only when the status changes." })); return; }
+      if (isNew) { eanSec.append(h("p", { class: "hint", text: EAN_AUTO_PAUSAD ? "Automatic EAN assignment is paused. EANs are assigned with the button on the style." : "When the PO is saved every SKU (product × colour × size) gets an EAN from your GS1 range. Placeholders get EAN only when the status changes." })); return; }
       const cur = current(); const plan = skuPlan(cur);
       const missing = plan.reduce((a, x) => a + x.miss.length, 0);
       const noSizes = plan.filter((x) => !x.sizes.length);
@@ -2319,7 +2322,7 @@ import * as P from "./platform.js";
           else if (o.status === "Inlevererad" && ["PO lagd", "I produktion"].includes(ss)) patch.status = "Levererad";
           if (Object.keys(patch).length) { patch.andrad = now; patch.logg = (st.logg || []).concat(logEntry("Updated from PO " + o.nr + (patch.status ? ": status " + patch.status : "") + (flyttad ? ": drop " + o.drop : ""))); await write("styles", st._id, patch); Object.assign(st, patch); }
         }
-        if (active) { const cur = byId(D.po, pid) || Object.assign({ _id: pid }, o); await assignEans(cur, false); }
+        if (active && !EAN_AUTO_PAUSAD) { const cur = byId(D.po, pid) || Object.assign({ _id: pid }, o); await assignEans(cur, false); }
         // Fotosample: beställs automatiskt för nyheter när PO:n är lagd och inget annat är angivet
         if (PO_PLACED.includes(o.status) && !o.fotosample) {
           const curPo = byId(D.po, pid) || Object.assign({ _id: pid }, o);

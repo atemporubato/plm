@@ -6,6 +6,13 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.44 (2026-12-02)
+
+Automatisk EAN-tilldelning är pausad. Ingen data ändras, och redan tilldelade EAN ligger kvar.
+- Att spara en PO drar inte längre nummer ur GS1-serien, oavsett status. Tidigare fick varje ny färg × storlek på en aktiv PO ett EAN när PO:n sparades, även på levererade POs där man bara fyllde i antal per storlek i efterhand.
+- EAN tilldelas tills vidare bara med knappen under "Varianter och EAN" på stylen.
+- Automatiken slås på igen med konstanten EAN_AUTO_PAUSAD i koden.
+
 ## v10.43 (2026-12-02)
 
 Kollektion visar idéer från första steget, och en PO visar när storlekar saknas. Ingen data ändras.
