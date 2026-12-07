@@ -1042,7 +1042,7 @@ import * as P from "./platform.js";
     }
     return out;
   }
-  async function renderLogInto(ul, items) {
+  async function renderLogInto(ul, items, opts) {
     const list = (items || []).slice().reverse();
     if (!list.length) { ul.replaceChildren(h("li", { class: "sub", text: "No events yet." })); return; }
     const ids = [...new Set(list.map((i) => i.av).filter(Boolean))];
@@ -1053,7 +1053,8 @@ import * as P from "./platform.js";
       const when = isNaN(d) ? "" : d.getDate() + " " + MONTHS[d.getMonth()] + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
       const who = i.av ? ((ps[i.av] && ps[i.av].name) || "Someone in the team") : "Import";
       const tagged = Array.isArray(i.till) && i.till.length ? " · tagged " + i.till.map(personName).join(", ") : "";
-      return h("li", null, h("time", { text: when }), h("div", null, h("div", { text: i.text || "" }), h("div", { class: "who", text: who + tagged })));
+      const del = opts && opts.onDel ? h("button", { class: "linkish log-del", type: "button", text: "Remove", title: "Delete the comment", onclick: () => opts.onDel(i) }) : null;
+      return h("li", null, h("time", { text: when }), h("div", null, h("div", { text: i.text || "" }), h("div", { class: "who" }, who + tagged, del ? " · " : null, del)));
     }));
   }
 
@@ -4795,7 +4796,7 @@ import * as P from "./platform.js";
       String(e.text).split(/(@[A-Za-zÅÄÖåäö]+)/).forEach((part) => txt.append(/^@/.test(part) && mentionKeys(part).length ? h("b", { class: "at", text: part }) : part));
       const acts = h("div", { class: "fa" });
       const kanOppna = !designOnly() || tr.typ === "style";
-      const reset = () => acts.replaceChildren(...[kanOppna ? h("button", { class: "btn small", type: "button", text: "Open", onclick: () => komOpen(tr.typ, tr.x) }) : null, canWrite && db ? h("button", { class: "btn small", type: "button", text: "Reply", onclick: () => svara() }) : null].filter(Boolean));
+      const reset = () => acts.replaceChildren(...[kanOppna ? h("button", { class: "btn small", type: "button", text: "Open", onclick: () => komOpen(tr.typ, tr.x) }) : null, canWrite && db ? h("button", { class: "btn small", type: "button", text: "Reply", onclick: () => svara() }) : null, canWrite && db ? h("button", { class: "btn small", type: "button", text: "Remove", title: "Delete the comment", onclick: () => askRemoveComments(tr.coll, byId(tr.list, tr.x._id) || tr.x, [e]) }) : null].filter(Boolean));
       const svara = () => {
         const i = attachMentions(inp("my_svar", "", { placeholder: NOTE_PH, autocomplete: "off" }));
         const go = async () => { const cur = byId(tr.list, tr.x._id) || tr.x; if (await addComment(tr.coll, cur, i)) scheduleRefresh(); };
@@ -5042,21 +5043,52 @@ import * as P from "./platform.js";
     }
     return e;
   }
+  // Ta bort kommentarer (Elliot 7 dec 2026): en i taget eller alla på en gång, av alla som kan redigera. Kommentaren försvinner
+  // helt – ur Kommentarer, historiken, Min sida och notismejlet. Historiken får en rad om att kommentarer togs bort, utan texten.
+  // Posten läses färskt i samma kö som skrivningarna, så att inget annat i loggen tappas. Flaggor påverkas inte.
+  const isKom = (x) => !!(x && (x.kom || (x.till && x.till.length)));
+  const sameEntry = (a, b) => !!a && !!b && a.t === b.t && (a.av || null) === (b.av || null) && (a.text || "") === (b.text || "");
+  async function removeComments(coll, id, which, fallback) {
+    if (!db) { toast("The database is not available in this view."); return null; }
+    try {
+      return await serial(coll + "/" + id, async () => {
+        let cur = null; try { const snap = await db.collection(coll).doc(id).get(); if (snap.exists) cur = snap.data(); } catch (e) {}
+        const logg = (cur && Array.isArray(cur.logg) ? cur.logg : (fallback && fallback.logg) || []);
+        const gone = logg.filter((x) => isKom(x) && (!which || which.some((w) => sameEntry(w, x))));
+        if (!gone.length) return [];
+        const rad = logEntry(gone.length === 1 ? "Comment deleted" : gone.length + " comments deleted");
+        await db.collection(coll).doc(id).update({ logg: logg.filter((x) => !gone.includes(x)).concat(rad), andrad: rad.t });
+        return gone;
+      });
+    } catch (e) { writeError(e); return null; }
+  }
+  async function askRemoveComments(coll, cur, which) {
+    if (!cur || !cur._id) return null;
+    if (!confirm(which ? "Delete the comment? It is removed for everyone and cannot be undone." : "Delete all comments here? They are removed for everyone and cannot be undone.")) return null;
+    const gone = await removeComments(coll, cur._id, which, cur);
+    if (!gone) return null;
+    toast(!gone.length ? "The comment no longer exists." : gone.length === 1 ? "Comment deleted" : "Comments deleted");
+    scheduleRefresh();
+    return gone.length ? gone : which || [];
+  }
   // Kommentarer: en egen sektion i varje ark (inte gömd i historiken). @ och förnamn mejlar personen direkt.
   // Kommentarerna sparas som förut i logg (kom: true) och står därför också kvar i historiken.
   function commentsSection(coll, getCur, inputId, ro) {
     const ul = h("ul", { class: "log" });
     const input = attachMentions(inp(inputId, "", { placeholder: NOTE_PH, autocomplete: "off" }));
-    const extra = [];
+    const extra = [], bort = [];
+    const del = async (which) => { const gone = await askRemoveComments(coll, getCur(), which); if (gone) { bort.push(...gone); draw(); } };
+    const clearBtn = ro ? null : h("button", { class: "linkish log-del", type: "button", text: "Clear comments", title: "Delete all comments here", onclick: () => del(null) });
     const draw = () => {
       const all = (((getCur() || {}).logg) || []).slice(); for (const e of extra) if (!all.some((x) => x && x.t === e.t)) all.push(e);
-      const ks = all.filter((x) => x && (x.kom || (x.till && x.till.length)));
-      if (ks.length) renderLogInto(ul, ks); else ul.replaceChildren(h("li", { class: "sub", text: "No comments yet." }));
+      const ks = all.filter((x) => isKom(x) && !bort.some((b) => sameEntry(b, x)));
+      if (clearBtn) clearBtn.hidden = ks.length < 2;
+      if (ks.length) renderLogInto(ul, ks, ro ? null : { onDel: (e) => del([e]) }); else ul.replaceChildren(h("li", { class: "sub", text: "No comments yet." }));
     };
     const add = async () => { const cur = getCur(); if (!cur || !cur._id) return; const e = await addComment(coll, cur, input); if (e) { extra.push(e); draw(); } };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
     draw();
-    return h("section", { class: "comments-sec" }, h("h3", { class: "sec-title", text: "Comments" }),
+    return h("section", { class: "comments-sec" }, h("div", { class: "comments-head" }, h("h3", { class: "sec-title", text: "Comments" }), clearBtn),
       ro ? null : h("div", { class: "add-note" }, input, h("button", { class: "btn small", type: "button", text: "Add", onclick: add })),
       ro ? null : h("span", { class: "hint", text: MEJL_PA ? "Type @ and a first name, e.g. @Carl, and that person gets the comment by email straight away." : "Type @ and a first name, e.g. @Carl, to tag someone. No email is sent." }), ul);
   }

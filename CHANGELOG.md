@@ -6,6 +6,14 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.45 (2026-12-07)
+
+Kommentarer går att ta bort, en i taget eller alla på en gång. Inga fält läggs till; bara de kommentarer man själv tar bort försvinner.
+- Varje kommentar under Kommentarer har en länk "Ta bort". Med två eller fler kommentarer finns "Töm kommentarer" uppe till höger i sektionen. Båda frågar först.
+- Gäller i alla ark med Kommentarer (sample, style, PO, lager, ref-plagg, händelse, drop, tyg, leverantör), och på Min sida finns knappen "Ta bort" på kommentarsraden.
+- Alla som kan redigera kan ta bort. Kommentaren försvinner helt: ur Kommentarer, historiken, Min sida och notismejlet. Historiken får en rad "Kommentar borttagen" (eller "N kommentarer borttagna"), utan texten.
+- Posten läses färskt innan loggen skrivs om, så övrig historik och andras nya kommentarer ligger kvar. Flaggor påverkas inte.
+
 ## v10.44 (2026-12-02)
 
 Automatisk EAN-tilldelning är pausad. Ingen data ändras, och redan tilldelade EAN ligger kvar.

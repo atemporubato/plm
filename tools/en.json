@@ -1996,7 +1996,17 @@
   "Fyll i antal per storlek på raderna nedan – annars syns inte vad som är beställt, och PO-filen blir utan storlekar.": "Fill in the quantity per size on the lines below – otherwise it does not show what has been ordered, and the PO file comes out without sizes.",
   "rad": "line",
   "rader": "lines",
-  "Automatisk EAN-tilldelning är pausad. EAN tilldelas med knappen på stylen.": "Automatic EAN assignment is paused. EANs are assigned with the button on the style."
+  "Automatisk EAN-tilldelning är pausad. EAN tilldelas med knappen på stylen.": "Automatic EAN assignment is paused. EANs are assigned with the button on the style.",
+  "Ta bort kommentaren": "Delete the comment",
+  "Töm kommentarer": "Clear comments",
+  "Ta bort alla kommentarer här": "Delete all comments here",
+  "Kommentar borttagen": "Comment deleted",
+  "kommentarer borttagna": "comments deleted",
+  "Ta bort kommentaren? Den försvinner för alla och går inte att ångra.": "Delete the comment? It is removed for everyone and cannot be undone.",
+  "Ta bort alla kommentarer här? De försvinner för alla och går inte att ångra.": "Delete all comments here? They are removed for everyone and cannot be undone.",
+  "Kommentaren finns inte längre.": "The comment no longer exists.",
+  "Kommentaren borttagen": "Comment deleted",
+  "Kommentarerna borttagna": "Comments deleted"
  },
  "values": {
   "Storleksset": "Size set",

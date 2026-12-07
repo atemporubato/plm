@@ -829,6 +829,10 @@ table.vtable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .log li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; font-size: 14px; }
 .log time { font-size: 13px; color: var(--muted); padding-top: 2px; }
 .log .who { color: var(--muted); font-size: 12.5px; }
+.log .log-del, .comments-head .log-del { font-size: 12.5px; color: var(--muted); }
+.log .log-del:hover, .comments-head .log-del:hover { color: var(--late); }
+.comments-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.comments-head[hidden], .comments-head .log-del[hidden] { display: none; }
 .add-note { display: flex; gap: 8px; margin-top: 10px; position: relative; }
 .mention-pop { position: absolute; left: 0; bottom: 100%; z-index: 30; margin-bottom: 2px; min-width: 180px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: 0 6px 18px rgba(0, 0, 0, .12); display: flex; flex-direction: column; }
 .mention-pop[hidden] { display: none; }
