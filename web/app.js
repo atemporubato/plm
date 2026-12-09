@@ -293,10 +293,13 @@ import * as P from "./platform.js";
       (i.utanEta.length ? " " + i.utanEta.length + " PO have no ETA." : "");
   }
   // Rullistor i stället för fritext, så att säsong och drop alltid pekar på registret.
-  function seasonSelect(id, value, emptyLabel) {
+  // Säsongen som pågår nu: januari–juni = SS, juli–december = AW.
+  const currentSeason = () => { const d = new Date(); return (d.getMonth() < 6 ? "SS" : "AW") + String(d.getFullYear() % 100).padStart(2, "0"); };
+  // framat: bara nuvarande säsong och framåt (t.ex. tilltänkt säsong på en sample). Ett äldre värde som redan står på posten visas ändå, så att inget försvinner vid sparning.
+  function seasonSelect(id, value, emptyLabel, framat) {
     const y = new Date().getFullYear() % 100; const gen = []; for (let i = y - 1; i <= y + 2; i++) gen.push("SS" + i, "AW" + i);
-    const seen = new Set();
-    const all = gen.concat(D.drops.map((d) => d.sasong), D.styles.map((s) => s.sasong), D.po.map((p) => p.sasong)).map((x) => String(x || "").trim()).filter((x) => { const k = norm(x); if (!x || seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => seasonRank(a) - seasonRank(b) || a.localeCompare(b, "sv"));
+    const seen = new Set(); const min = framat ? seasonRank(currentSeason()) : -Infinity; const cur = norm(value);
+    const all = gen.concat(D.drops.map((d) => d.sasong), D.styles.map((s) => s.sasong), D.po.map((p) => p.sasong)).map((x) => String(x || "").trim()).filter((x) => { const k = norm(x); if (!x || seen.has(k)) return false; if (framat && k !== cur && seasonRank(x) < min) return false; seen.add(k); return true; }).sort((a, b) => seasonRank(a) - seasonRank(b) || a.localeCompare(b, "sv"));
     return selectEl(id, [["", emptyLabel || "– No season –"]].concat(all.map((x) => [x, x])), value || "");
   }
   // Byt namn på en drop. Säsong + namn är det styles, POs och lanseringen pekar på – allt som pekar på det gamla namnet följer med.
@@ -918,7 +921,7 @@ import * as P from "./platform.js";
     if (b) out.push(chip(b === "Godkänd" ? "Godkänd" : b, "b-" + slug(b)));
     if (isArchived(s)) out.push(chip("Arkiv", "b-arkiv"));
     const st = styleOf(s);
-    if (st) { const ss = styleStatusNorm(st.status); if (PROD_STATUS.includes(ss) || ss === "Pausad" || ss === "Kastad") out.push(h("span", { class: "pill st-" + slug(ss), text: ss === "Pausad" ? "Style paused" : ss === "Kastad" ? "Style dropped" : ss })); }
+    if (st) { const ss = styleStatusNorm(st.status); if ((PROD_STATUS.includes(ss) && !ACTIVE.includes(s.status)) || ss === "Pausad" || ss === "Kastad") out.push(h("span", { class: "pill st-" + slug(ss), text: ss === "Pausad" ? "Style paused" : ss === "Kastad" ? "Style dropped" : ss })); }
     return out;
   }
 
@@ -1350,7 +1353,7 @@ import * as P from "./platform.js";
       td("Supplier", null, s0.leverantor || ""),
       td("Colours", null, colours),
       td("Status", "c-status", h("span", { class: "chips", style: "margin-top:0" }, statuses.map((x) => x === "Problem" ? problemPill(items) : statusPill(x)))),
-      td("Outcome", null, h("span", { class: "chips", style: "margin-top:0" }, utf.map((b) => chip(b, "b-" + slug(b))), stn && (inProduction(stn) || ["Pausad", "Kastad"].includes(styleStatusNorm(stn.status))) ? h("span", { class: "pill st-" + slug(styleStatusNorm(stn.status)), text: styleStatusNorm(stn.status) }) : null)),
+      td("Outcome", null, h("span", { class: "chips", style: "margin-top:0" }, utf.map((b) => chip(b, "b-" + slug(b))), stn && ((inProduction(stn) && !items.every((x) => ACTIVE.includes(x.status))) || ["Pausad", "Kastad"].includes(styleStatusNorm(stn.status))) ? h("span", { class: "pill st-" + slug(styleStatusNorm(stn.status)), text: styleStatusNorm(stn.status) }) : null)),
       expCellEl,
       td("Comment", "note", notes.length ? h("div", { text: notes.length === 1 ? notes[0] : notes.length + " comments" }) : null)
     );
@@ -5375,7 +5378,7 @@ import * as P from "./platform.js";
     const fFarg = colourPicker("f_farg", sampleColours(s), ro);
     const fTyg = inp("f_tyg", tygName(s), { list: "dlTyg", autocomplete: "off", placeholder: "e.g. Japan Blue inhouse – Westpoint Canvas 223" });
     const fStorlek = inp("f_storlek", s.storlek, { placeholder: "e.g. M or 50" });
-    const fSas = seasonSelect("f_ssas", s.sasong, "– Same as the style –");
+    const fSas = seasonSelect("f_ssas", s.sasong, "– Same as the style –", true);
     const fPris = inp("f_pris", s.prisBelopp, { type: "number", step: "0.01", min: "0", inputmode: "decimal" });
     const fValuta = selectEl("f_valuta", [["", "–"], "SEK", "EUR", "JPY", "GBP", "USD"], s.prisValuta || "");
     const fStatus = selectEl("f_status", SAMPLE_STATUS, s.status || "Beställd");

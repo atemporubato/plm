@@ -6,6 +6,12 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.46 (2026-12-09)
+
+Tilltänkt säsong på samples bara framåt, och en sample som är redo för sampling visas inte som Levererad. Ingen data ändras.
+- Tilltänkt säsong på en sample går bara att välja från nuvarande säsong och framåt (januari–juni = SS, juli–december = AW; i december 2026 alltså AW26, SS27, AW27 …). Har en sample redan en äldre säsong visas den kvar i listan, så att inget skrivs över när man sparar. Säsong på style, PO och händelse är oförändrad.
+- Samples: kolumnen Utfall visade stylens produktionsstatus (PO lagd, I produktion, Levererad) även för samples som ännu inte är klara, t.ex. S107 Fireman's Jacket (Redo för sampling) som fick "Levererad" eftersom stylen levererades AW26. Produktionsstatusen visas nu bara på samples som inte längre är aktiva (inte Redo för sampling, Beställd, Skickad eller Problem). "Style pausad" och "Style kastad" visas som förut.
+
 ## v10.45 (2026-12-07)
 
 Kommentarer går att ta bort, en i taget eller alla på en gång. Inga fält läggs till; bara de kommentarer man själv tar bort försvinner.
