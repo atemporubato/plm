@@ -6,6 +6,15 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.47 (2026-12-15)
+
+Nya poster kan inte längre skriva över varandra, och PDF går att ladda upp där bilder laddas upp. Inga fält tas bort.
+- Fel som rättas: två personer kunde få samma nya nummer (till exempel T-117 för ett tyg) om den enes flik hade gammal data. Den som sparade sist skrev då över den andres post, och allt som pekade på numret visade fel tyg. Hände 14 och 15 december med T-112 och T-117.
+- Hostade appen frågar nu alltid servern om ett nummer är ledigt, och en ny post skapas med insert i stället för upsert. Finns numret redan nekas skrivningen med meddelandet "Någon annan hann skapa en post med samma nummer. Spara igen så får den ett nytt."
+- Datan hämtas om när fliken blir synlig eller får fokus, när nätet kommer tillbaka, när realtidskanalen återansluter och var 90:e sekund i en synlig flik. Tidigare kunde en flik som sovit ligga kvar med gammal data tills någon ändrade något.
+- PDF: bildrutorna på idéer och styles, designfiler, tyger, drops och referensplagg tar nu även PDF. Knappen heter "+ Lägg till bilder eller PDF" och PDF:er går också att dra dit. De sparas i postens bilagor (nytt fält på dessa poster, samma form som på PO) och visas som en lista under bilderna med länk och "Ta bort". En PDF som läggs till på en ny, osparad post sparas när posten skapas.
+- Design-arket visar idéns PDF:er under "Bilder och referenser".
+
 ## v10.46 (2026-12-09)
 
 Tilltänkt säsong på samples bara framåt, och en sample som är redo för sampling visas inte som Levererad. Ingen data ändras.

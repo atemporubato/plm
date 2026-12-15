@@ -733,6 +733,17 @@ import * as P from "./platform.js";
   const IMG_ACCEPT = "image/*,.heic,.heif,.avif";
   const IMG_EXT = /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif|tiff?|svg)$/i;
   const isImageFile = (f) => /^image\//.test(f.type || "") || IMG_EXT.test(f.name || "");
+  const isPdfFile = (f) => (f.type || "") === "application/pdf" || /\.pdf$/i.test(f.name || "");
+  // PDF:er läggs i dokumentets bilagor (id, namn, tid, vem) – aldrig bland bilderna, som används som miniatyrer.
+  async function uploadPdfs(files) {
+    if (!assets) { toast("Uploading images requires Editor access to the app."); return []; }
+    const out = [];
+    for (const f of files) {
+      try { const r = await assets.upload(f, f.type ? undefined : { type: "application/pdf" }); out.push({ id: r.id, namn: f.name || "bilaga.pdf", t: new Date().toISOString(), av: myId }); }
+      catch (e) { toast(e && e.code === "too_large" ? (f.name || "The file") + " is too large (max 20 MB)." : "Could not upload " + (f.name || "the file") + "."); }
+    }
+    return out;
+  }
   const isHeic = (f) => /hei[cf]/i.test(f.type || "") || /\.(heic|heif)$/i.test(f.name || "");
   let heicLib = null;
   const loadHeic = () => heicLib || (heicLib = new Promise((res, rej) => {
@@ -835,11 +846,11 @@ import * as P from "./platform.js";
     document.addEventListener("keydown", key);
     document.body.append(box);
   }
-  function imageDrop(onFiles, label) {
-    const input = h("input", { type: "file", accept: IMG_ACCEPT, multiple: true, hidden: true, onchange: () => { if (input.files.length) onFiles([...input.files]); input.value = ""; } });
-    const btn = h("button", { class: "btn small", type: "button", text: label || "+ Add images", onclick: () => input.click() });
-    const zone = h("div", { class: "dropzone" }, btn, h("span", { class: "hint", text: "or drag images here – JPG, PNG, HEIC, screenshots" }), input);
-    zone._onFiles = onFiles;
+  function imageDrop(onFiles, label, pdf) {
+    const input = h("input", { type: "file", accept: pdf ? IMG_ACCEPT + ",application/pdf,.pdf" : IMG_ACCEPT, multiple: true, hidden: true, onchange: () => { if (input.files.length) onFiles([...input.files]); input.value = ""; } });
+    const btn = h("button", { class: "btn small", type: "button", text: label || (pdf ? "+ Add images or PDF" : "+ Add images"), onclick: () => input.click() });
+    const zone = h("div", { class: "dropzone" }, btn, h("span", { class: "hint", text: pdf ? "or drag images or PDFs here – JPG, PNG, HEIC, screenshots, PDF" : "or drag images here – JPG, PNG, HEIC, screenshots" }), input);
+    zone._onFiles = onFiles; zone._pdf = !!pdf;
     return zone;
   }
   // Släpp hanteras på ett ställe för hela sidan: en fil som släpps bredvid rutan ska hamna i närmaste bildruta,
@@ -866,8 +877,8 @@ import * as P from "./platform.js";
     const z = dropZoneFor(e); setDragZone(null);
     const all = [...e.dataTransfer.files];
     if (!z) { if (all.length) toast("Drop the image on an image box (\"+ Add images\")."); return; }
-    const fs = all.filter(isImageFile);
-    if (fs.length) z._onFiles(fs); else if (all.length) toast("Only images can be added here (JPG, PNG, HEIC, WebP …).");
+    const fs = all.filter((f) => isImageFile(f) || (z._pdf && isPdfFile(f)));
+    if (fs.length) z._onFiles(fs); else if (all.length) toast(z._pdf ? "Only images and PDFs can be added here." : "Only images can be added here (JPG, PNG, HEIC, WebP …).");
   });
   // Generic image block for a document (style, drop, ref-plagg, tyg). For a new, unsaved document
   // the ids are kept in opts.pending and saved together with the document.
@@ -887,26 +898,41 @@ import * as P from "./platform.js";
   function bilderSection(opts) {
     const sec = h("section");
     const ro = opts.ro;
+    // PDF (v10.47): opts.pdf = { list, save }. För ett nytt, osparat dokument ligger de i opts.pending.pdf och sparas som bilagor när dokumentet skapas.
+    const pdfOn = !!opts.pdf;
+    const pdfList = () => (!pdfOn ? [] : opts.pending ? (opts.pending.pdf || (opts.pending.pdf = [])) : (opts.pdf.list() || []).filter(Boolean));
     function render() {
       const cur = opts.current ? opts.current() : null;
       const ids = opts.pending ? opts.pending.slice() : docImages(cur);
-      sec.replaceChildren(h("h3", { class: "sec-title", text: (opts.title || "Images") + (ids.length ? " (" + ids.length + ")" : "") }));
+      const pdfs = pdfList();
+      sec.replaceChildren(h("h3", { class: "sec-title", text: (opts.title || "Images") + (ids.length + pdfs.length ? " (" + (ids.length + pdfs.length) + ")" : "") }));
       if (ids.length) sec.append(gallery(ids, { hero: opts.hero ? opts.hero() : null, onHero: ro || !opts.onHero ? null : opts.onHero, onRemove: ro ? null : async (id) => {
         if (!confirm("Remove the image for everyone?")) return;
         if (opts.pending) { opts.pending.splice(opts.pending.indexOf(id), 1); render(); try { if (assets) await assets.delete(id); } catch (e) {} return; }
         const left = ids.filter((x) => x !== id);
         if (await opts.save(left, "Image removed")) { try { if (assets && opts.deleteAsset !== false) await assets.delete(id); } catch (e) {} render(); }
       } }));
-      else sec.append(h("p", { class: "hint", text: opts.empty || "No images yet." }));
+      else if (!pdfs.length) sec.append(h("p", { class: "hint", text: opts.empty || "No images yet." }));
+      if (pdfs.length) sec.append(h("ul", { class: "mini pdf-list" }, pdfs.map((b) => h("li", null, h("div", { class: "mini-row", style: "cursor:default" }, h("span", { class: "tag", text: "PDF" }), h("span", { class: "mini-main" }, h("a", { href: imgUrl(b.id), target: "_blank", rel: "noopener", text: b.namn || "bilaga.pdf" }), h("span", { class: "sub", text: b.t ? fmtDate(String(b.t).slice(0, 10)) : "" })), h("span", { class: "mini-side" }, ro || !assets ? null : h("button", { class: "btn small danger", type: "button", text: "Remove", onclick: async () => {
+        if (!confirm("Remove the attachment for everyone?")) return;
+        if (opts.pending) { opts.pending.pdf.splice(opts.pending.pdf.indexOf(b), 1); render(); try { await assets.delete(b.id); } catch (e) {} return; }
+        const left = pdfList().filter((x) => x.id !== b.id);
+        if (await opts.pdf.save(left, "PDF removed: " + (b.namn || "bilaga.pdf"))) { try { await assets.delete(b.id); } catch (e) {} render(); }
+      } })))))));
       if (!ro && assets) sec.append(imageDrop(async (files) => {
-        const busy = h("p", { class: "hint", text: "Uploading " + files.length + " image(s) …" }); sec.append(busy);
-        const got = await uploadImages(files);
-        if (!got.length) { busy.remove(); return; }
-        if (opts.pending) { opts.pending.push(...got); render(); return; }
-        const now = opts.pending ? ids : docImages(opts.current());
-        await opts.save(now.concat(got), got.length + (got.length === 1 ? " image added" : " images added"));
+        const pf = pdfOn ? files.filter(isPdfFile) : [], imgs = files.filter((f) => !isPdfFile(f));
+        const busy = h("p", { class: "hint", text: "Uploading " + files.length + (pf.length && !imgs.length ? " PDF …" : " image(s) …") }); sec.append(busy);
+        const got = imgs.length ? await uploadImages(imgs) : [];
+        const gotPdf = pf.length ? await uploadPdfs(pf) : [];
+        if (!got.length && !gotPdf.length) { busy.remove(); return; }
+        if (opts.pending) { opts.pending.push(...got); if (gotPdf.length) (opts.pending.pdf || (opts.pending.pdf = [])).push(...gotPdf); render(); return; }
+        // Bilder och PDF i samma släpp: en historikrad för båda. Två skrivningar i rad som var för sig lägger till en rad skulle annars tappa den första.
+        const imgText = got.length ? got.length + (got.length === 1 ? " image added" : " images added") : "";
+        const pdfText = gotPdf.length ? (gotPdf.length === 1 ? "PDF added: " : gotPdf.length + " PDFs added: ") + gotPdf.map((x) => x.namn).join(", ") : "";
+        if (got.length) await opts.save(docImages(opts.current()).concat(got), imgText + (pdfText ? " · " + pdfText : ""));
+        if (gotPdf.length) await opts.pdf.save(pdfList().concat(gotPdf), got.length ? null : pdfText);
         render();
-      }, opts.addLabel));
+      }, opts.addLabel, pdfOn));
       else if (!ro && !assets) sec.append(h("p", { class: "hint", text: "Images can only be uploaded by someone with Contributor access or higher to the app." }));
     }
     render();
@@ -994,6 +1020,7 @@ import * as P from "./platform.js";
   function writeError(e) {
     const code = e && e.code;
     if (code === "invalid_argument") { platformWrite = false; canWrite = false; applyWriteMode(); toast("You only have read access here."); }
+    else if (code === "already_exists") toast("Someone else just created a record with the same number. Save again and it gets a new one.");
     else if (code === "quota_exceeded") toast("The database is full. Remove old records and try again.");
     else toast("Could not save. Try again in a moment.");
   }
@@ -1005,14 +1032,15 @@ import * as P from "./platform.js";
   }
   async function create(coll, id, body) {
     if (!db) { toast("The database is not available in this view."); return false; }
-    try { await serial(coll + "/" + id, () => db.collection(coll).doc(id).set(body)); return true; } catch (e) { writeError(e); return false; }
+    // En ny post skapas med create där plattformen har det (hostad): finns id:t redan nekas skrivningen i stället för att skriva över någon annans post.
+    try { await serial(coll + "/" + id, () => { const ref = db.collection(coll).doc(id); return typeof ref.create === "function" ? ref.create(body) : ref.set(body); }); return true; } catch (e) { writeError(e); return false; }
   }
   async function remove(coll, id) {
     try { await serial(coll + "/" + id, () => db.collection(coll).doc(id).delete()); return true; } catch (e) { writeError(e); return false; }
   }
   async function freshId(coll, arr, prefix, width) {
     let n = arr.reduce((m, x) => { const k = parseInt(String(x._id).replace(/\D/g, ""), 10); return isNaN(k) ? m : Math.max(m, k); }, 0) + 1;
-    for (let i = 0; i < 8; i++, n++) {
+    for (let i = 0; i < 50; i++, n++) {
       const id = prefix + String(n).padStart(width, "0");
       try { const snap = await db.collection(coll).doc(id).get(); if (!snap.exists) return id; } catch (e) { return id; }
     }
@@ -1616,14 +1644,14 @@ import * as P from "./platform.js";
     if (ro) lock(form);
     const members = isNew ? [] : D.styles.filter((s) => dropKey(s.sasong, s.drop) === dropKey(d.sasong, d.namn));
     const pendingImgs = isNew ? [] : null;
-    const imgSec = bilderSection({ title: "Images and moodboard", ro, pending: pendingImgs, current: () => byId(D.drops, d._id) || d, empty: "Add a moodboard, reference images or a picture of the rail for the drop. Shown at the top of Collection.", save: (ids) => write("drops", d._id, { bilder: ids, andrad: new Date().toISOString() }) });
+    const imgSec = bilderSection({ title: "Images and moodboard", ro, pending: pendingImgs, current: () => byId(D.drops, d._id) || d, empty: "Add a moodboard, reference images or a picture of the rail for the drop. Shown at the top of Collection.", save: (ids) => write("drops", d._id, { bilder: ids, andrad: new Date().toISOString() }), pdf: { list: () => (byId(D.drops, d._id) || d).bilagor, save: (list) => write("drops", d._id, { bilagor: list, andrad: new Date().toISOString() }) } });
     async function save() {
       const o = { sasong: fSas.value.trim(), namn: fNamn.value.trim(), ordning: num(fOrd.value) ?? 1, klartSenast: fKlart.value || null, lansering: cooEv ? (raw.lansering || null) : (fLans.value || null), kommentar: fKom.value.trim(), andrad: new Date().toISOString() };
       if (!o.sasong || !o.namn) { toast("Fill in season and name."); return; }
       if (isNew) {
         const nid = slug(o.sasong + "-" + o.namn);
         if (byId(D.drops, nid) || D.drops.some((x) => dropKey(x.sasong, x.namn) === dropKey(o.sasong, o.namn))) { toast("That drop already exists."); return; }
-        o.bilder = pendingImgs.slice();
+        o.bilder = pendingImgs.slice(); o.bilagor = (pendingImgs.pdf || []).slice();
         if (await create("drops", nid, o)) { toast("Drop created"); closeSheet(); }
       } else {
         const nyttNamn = o.namn; delete o.sasong; delete o.namn;
@@ -2839,7 +2867,8 @@ import * as P from "./platform.js";
     if (ro) lock(form);
     const logUl = h("ul", { class: "log" });
     const pendingImgs = isNew ? [] : null;
-    const imgSec = bilderSection({ title: "Images", ro, pending: pendingImgs, current: () => byId(D.ref, r._id) || r, empty: "Take a picture of the garment before it is sent – then everyone knows what is out.", save: (ids, logText) => { const cur = byId(D.ref, r._id) || r; return write("refplagg", cur._id, { bilder: ids, andrad: new Date().toISOString(), logg: (cur.logg || []).concat(logEntry(logText)) }); } });
+    const imgSec = bilderSection({ title: "Images", ro, pending: pendingImgs, current: () => byId(D.ref, r._id) || r, empty: "Take a picture of the garment before it is sent – then everyone knows what is out.", save: (ids, logText) => { const cur = byId(D.ref, r._id) || r; return write("refplagg", cur._id, { bilder: ids, andrad: new Date().toISOString(), logg: (cur.logg || []).concat(logEntry(logText)) }); },
+      pdf: { list: () => (byId(D.ref, r._id) || r).bilagor, save: (list, logText) => { const cur = byId(D.ref, r._id) || r; return write("refplagg", cur._id, Object.assign({ bilagor: list, andrad: new Date().toISOString() }, logText ? { logg: (cur.logg || []).concat(logEntry(logText)) } : {})); } } });
     async function save() {
       const o = { plagg: fPlagg.value.trim(), styleNamn: fStyle.value.trim(), agare: fAgare.value.trim(), skickadTill: fTill.value.trim(), skickad: fSkickad.value || null, fraktbolag: fBolag.value.trim(), tracking: fTrack.value.trim(), trackingUrl: fUrl.value.trim(), status: fStatus.value, aterSenast: fAter.value || null, tillbaka: fTillb.value || null, varde: num(fVarde.value), kommentar: fKom.value.trim() };
       if (!o.plagg) { toast("Describe the garment."); fPlagg.focus(); return; }
@@ -2847,7 +2876,7 @@ import * as P from "./platform.js";
       const now = new Date().toISOString();
       if (isNew) {
         const nid = await freshId("refplagg", D.ref, "R", 3);
-        const body = Object.assign({ id: nid, bilder: pendingImgs.slice(), logg: [logEntry("Registered")], andrad: now }, o);
+        const body = Object.assign({ id: nid, bilder: pendingImgs.slice(), bilagor: (pendingImgs.pdf || []).slice(), logg: [logEntry("Registered")], andrad: now }, o);
         if (await create("refplagg", nid, body)) { if (!byId(D.ref, nid)) D.ref.push(Object.assign({}, body, { _id: nid })); toast(nid + " saved" + (!o.tracking ? " – add tracking as soon as you have it" : "")); closeSheet(); }
       } else {
         const changes = describeChanges(r, o, REF_LABELS);
@@ -4544,10 +4573,13 @@ import * as P from "./platform.js";
       matt0.noter.length ? h("p", { class: "matt-notes", text: matt0.noter.join("\n") }) : null,
       matt0.rader.length || !ro ? mattTab.el : h("p", { class: "hint", text: "Carl has not entered any measurements." }));
     const refImgs = styleAllImages(st);
-    const refSec = h("section", null, h("h3", { class: "sec-title", text: "Images and references" + (refImgs.length ? " (" + refImgs.length + ")" : "") }), refImgs.length ? gallery(refImgs, {}) : h("p", { class: "hint", text: "No images from Carl yet." }));
+    const refPdf = (Array.isArray(st.bilagor) ? st.bilagor : []).filter(Boolean);
+    const refSec = h("section", null, h("h3", { class: "sec-title", text: "Images and references" + (refImgs.length + refPdf.length ? " (" + (refImgs.length + refPdf.length) + ")" : "") }), refImgs.length ? gallery(refImgs, {}) : refPdf.length ? null : h("p", { class: "hint", text: "No images from Carl yet." }),
+      refPdf.length ? h("ul", { class: "mini pdf-list" }, refPdf.map((b) => h("li", null, h("div", { class: "mini-row", style: "cursor:default" }, h("span", { class: "tag", text: "PDF" }), h("span", { class: "mini-main" }, h("a", { href: imgUrl(b.id), target: "_blank", rel: "noopener", text: b.namn || "bilaga.pdf" }), h("span", { class: "sub", text: b.t ? fmtDate(String(b.t).slice(0, 10)) : "" })), h("span", { class: "mini-side" }))))) : null);
     const dz = () => current().design || {};
     const designSec = bilderSection({ title: "Design", empty: "No design files uploaded yet.", addLabel: "+ Upload design", ro, current: () => ({ bilder: dz().bilder || [] }),
-      save: async (ids, text) => write("styles", id, { design: Object.assign({}, dz(), { bilder: ids }), andrad: new Date().toISOString(), logg: (current().logg || []).concat(logEntry("Design: " + text)) }) });
+      save: async (ids, text) => write("styles", id, { design: Object.assign({}, dz(), { bilder: ids }), andrad: new Date().toISOString(), logg: (current().logg || []).concat(logEntry("Design: " + text)) }),
+      pdf: { list: () => dz().bilagor, save: async (list, text) => write("styles", id, Object.assign({ design: Object.assign({}, dz(), { bilagor: list }), andrad: new Date().toISOString() }, text ? { logg: (current().logg || []).concat(logEntry("Design: " + text)) } : {})) } });
     const fLank = inp("f_dlank", dz().lank || "", { type: "url", placeholder: "https://… (Figma, Drive or PDF)" });
     const fKom = h("textarea", { id: "f_dkom", rows: 3, placeholder: "What Carl and Alex need to know about the design" }); fKom.value = dz().kommentar || "";
     const state = h("p", { class: "hint" });
@@ -5779,7 +5811,8 @@ import * as P from "./platform.js";
     const pendingImgs = isNew ? [] : null;
     const ownImgs = bilderSection({ title: "Images and references", ro, pending: pendingImgs, current, hero: () => styleImage(current()), onHero: ro ? null : async (bid) => { await write("styles", current()._id, { bildId: bid, bildAuto: false, andrad: new Date().toISOString() }); },
       empty: "Sketches, reference images and photos of the garment. The first image becomes the main image in Collection and Ideas unless another is chosen.",
-      save: (ids, logText) => { const cur = current(); return write("styles", cur._id, { bilder: ids, andrad: new Date().toISOString(), logg: (cur.logg || []).concat(logEntry(logText)) }); } });
+      save: (ids, logText) => { const cur = current(); return write("styles", cur._id, { bilder: ids, andrad: new Date().toISOString(), logg: (cur.logg || []).concat(logEntry(logText)) }); },
+      pdf: { list: () => current().bilagor, save: (list, logText) => { const cur = current(); return write("styles", cur._id, Object.assign({ bilagor: list, andrad: new Date().toISOString() }, logText ? { logg: (cur.logg || []).concat(logEntry(logText)) } : {})); } } });
     const gallerySec = h("section");
     function renderGallery() {
       ownImgs.render();
@@ -6010,7 +6043,7 @@ import * as P from "./platform.js";
         if (isNew) {
           const nid = await freshId("styles", D.styles, "ST-", 3);
           const fs = st.franSample ? byId(D.samples, st.franSample) : null;
-          const body = Object.assign({ id: nid, ean: [], bilder: pendingImgs.slice(), logg: [logEntry(st.grund ? "Base style created" : IDEA_STATUS.includes(o.status) ? "Idea created" : "Style created")].concat(fs ? [logEntry("Variant created from sample " + fs._id + (fs.version ? " (" + fs.version + ")" : ""))] : []), andrad: now }, o, fs ? { franSample: fs._id } : {});
+          const body = Object.assign({ id: nid, ean: [], bilder: pendingImgs.slice(), bilagor: (pendingImgs.pdf || []).slice(), logg: [logEntry(st.grund ? "Base style created" : IDEA_STATUS.includes(o.status) ? "Idea created" : "Style created")].concat(fs ? [logEntry("Variant created from sample " + fs._id + (fs.version ? " (" + fs.version + ")" : ""))] : []), andrad: now }, o, fs ? { franSample: fs._id } : {});
           if (await create("styles", nid, body)) {
             if (!byId(D.styles, nid)) D.styles.push(Object.assign({}, body, { _id: nid }));
             if (fs) await write("samples", fs._id, { andrad: now, logg: (fs.logg || []).concat(logEntry("Variant created: " + nid + " " + o.namn)) });
@@ -6104,7 +6137,7 @@ import * as P from "./platform.js";
     const used = h("section");
     const stock = h("section");
     const pendingImgs = isNew ? [] : null;
-    const imgSec = bilderSection({ title: "Fabric images", ro, pending: pendingImgs, current: () => byId(D.tyger, t._id) || t, empty: "Photograph the swatch so everyone can see which fabric it is.", save: (ids) => write("tyger", t._id, { bilder: ids, andrad: new Date().toISOString() }) });
+    const imgSec = bilderSection({ title: "Fabric images", ro, pending: pendingImgs, current: () => byId(D.tyger, t._id) || t, empty: "Photograph the swatch so everyone can see which fabric it is.", save: (ids) => write("tyger", t._id, { bilder: ids, andrad: new Date().toISOString() }), pdf: { list: () => (byId(D.tyger, t._id) || t).bilagor, save: (list) => write("tyger", t._id, { bilagor: list, andrad: new Date().toISOString() }) } });
     const renderUsed = () => {
       imgSec.render();
       const xs = isNew ? [] : D.samples.filter((s) => s.tygId === t._id).sort((a, b) => a._id.localeCompare(b._id));
@@ -6126,7 +6159,7 @@ import * as P from "./platform.js";
       if (!o.namn) { toast("Give the fabric a name."); fNamn.focus(); return; }
       if (D.tyger.some((x) => x._id !== t._id && norm(x.namn) === norm(o.namn))) { toast("There is already a fabric with that name."); return; }
       const now = new Date().toISOString();
-      if (isNew) { const nid = await freshId("fabrics", D.tyger, "T-", 3); if (await create("tyger", nid, Object.assign({ id: nid, bilder: pendingImgs.slice(), andrad: now }, o))) { toast(nid + " saved"); closeSheet(); } }
+      if (isNew) { const nid = await freshId("fabrics", D.tyger, "T-", 3); if (await create("tyger", nid, Object.assign({ id: nid, bilder: pendingImgs.slice(), bilagor: (pendingImgs.pdf || []).slice(), andrad: now }, o))) { toast(nid + " saved"); closeSheet(); } }
       else if (await write("tyger", t._id, Object.assign({ andrad: now }, o))) { toast("Saved"); closeSheet(); }
     }
     const inUse = !isNew && (D.samples.some((s) => s.tygId === t._id) || lotsOf(t._id).length > 0 || D.styles.some((s) => s.tygId === t._id));

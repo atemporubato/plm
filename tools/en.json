@@ -2006,7 +2006,15 @@
   "Ta bort alla kommentarer här? De försvinner för alla och går inte att ångra.": "Delete all comments here? They are removed for everyone and cannot be undone.",
   "Kommentaren finns inte längre.": "The comment no longer exists.",
   "Kommentaren borttagen": "Comment deleted",
-  "Kommentarerna borttagna": "Comments deleted"
+  "Kommentarerna borttagna": "Comments deleted",
+  "Någon annan hann skapa en post med samma nummer. Spara igen så får den ett nytt.": "Someone else just created a record with the same number. Save again and it gets a new one.",
+  "+ Lägg till bilder eller PDF": "+ Add images or PDF",
+  "eller dra hit bilder eller PDF – JPG, PNG, HEIC, skärmdumpar, PDF": "or drag images or PDFs here – JPG, PNG, HEIC, screenshots, PDF",
+  "Bara bilder och PDF kan läggas till här.": "Only images and PDFs can be added here.",
+  "PDF tillagd:": "PDF added:",
+  "PDF:er tillagda:": "PDFs added:",
+  "PDF borttagen:": "PDF removed:",
+  "Filen": "The file"
  },
  "values": {
   "Storleksset": "Size set",

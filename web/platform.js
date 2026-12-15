@@ -58,9 +58,18 @@ function docRef(coll, id) {
     async get() {
       if (key === "ean/pool") return { exists: !!pool, data: () => pool };
       if (key === "installningar/app") return { exists: !!settings, data: () => settings };
-      const m = cache[coll]; if (m) return { exists: m.has(id), data: () => m.get(id) };
-      const { data } = await supabase.from("dokument").select("id").eq("collection", coll).eq("id", id).maybeSingle();
-      return { exists: !!data, data: () => data };
+      // Fråga alltid servern. Cachen kan vara gammal i en flik som stått öppen, och då fick två personer samma nya id
+      // (T-117 den 15 dec 2026) och den senare skrev över den förra. Cachen används bara om servern inte svarar.
+      const { data, error } = await supabase.from("dokument").select("id,data").eq("collection", coll).eq("id", id).maybeSingle();
+      if (error) { const m = cache[coll]; return { exists: !!(m && m.has(id)), data: () => (m ? m.get(id) : undefined) }; }
+      return { exists: !!data, data: () => (data ? data.data : undefined) };
+    },
+    // Ny post: insert i stället för upsert, så att en befintlig post aldrig skrivs över. Krock ger koden already_exists.
+    async create(body) {
+      const { error } = await supabase.from("dokument").insert({ collection: coll, id, data: body });
+      if (error) { if (error.code === "23505") { scheduleRefresh(); const err = new Error("already_exists"); err.code = "already_exists"; throw err; } fail(error); }
+      (cache[coll] ||= new Map()).set(id, body);
+      scheduleRefresh();
     },
     async set(body) {
       if (key === "installningar/app") { const { andrad, ...varde } = body; const { error } = await supabase.from("installningar").upsert({ nyckel: "app", varde }); if (error) fail(error); scheduleRefresh(); return; }
@@ -140,7 +149,13 @@ export async function start() {
   const { data } = await supabase.from("anvandare").select("*").eq("id", me.id).maybeSingle();
   myRow = data;
   await fetchAll();
-  supabase.channel("plm").on("postgres_changes", { event: "*", schema: "public" }, scheduleRefresh).subscribe();
+  // Ändringar som görs medan fliken sover eller är offline kommer inte i efterhand. Hämta därför om när kanalen
+  // (åter)ansluter, när fliken blir synlig eller får fokus, när nätet kommer tillbaka och var 90:e sekund i en synlig flik.
+  supabase.channel("plm").on("postgres_changes", { event: "*", schema: "public" }, scheduleRefresh).subscribe((status) => { if (status === "SUBSCRIBED") scheduleRefresh(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleRefresh(); });
+  window.addEventListener("focus", scheduleRefresh);
+  window.addEventListener("online", scheduleRefresh);
+  setInterval(() => { if (!document.hidden) scheduleRefresh(); }, 90000);
   supabase.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") location.reload(); });
   return me;
 }
