@@ -32,7 +32,7 @@ import * as P from "./platform.js";
   // Tre områden: Produkt är själva PLM-flödet i den ordning plagget rör sig, resten ligger vid sidan av.
   const AREA_TABS = { min: ["min"], produkt: ["bibliotek", "design", "samples", "kollektion", "produktion", "foto", "ecom"], planering: ["coo", "leverantorer"], register: ["tyglager", "ref", "ean", "shopify", "anvandare"] };
   const AREA_HEAD = {
-    min: ["My <em>page</em>", "Flags that concern you and comments you are part of."],
+    min: ["My <em>page</em>", "Flags, tasks and comments that concern you."],
     produkt: ["Samples <em>&amp; production</em>", "The product's path: idea, design, sample, collection, order, photo and launch."],
     planering: ["Planning <em>&amp; finance</em>", "Launches, timeline and payments. The dates here drive the product flow."],
     register: ["Reference <em>&amp; settings</em>", "What the products draw on: fabric and trims, reference garments, the Shopify link and users."]
@@ -168,7 +168,7 @@ import * as P from "./platform.js";
   const fmtDays = (n) => (n < 0 ? (-n) + " d late" : n === 0 ? "today" : n + " d left");
 
   // ---------- state ----------
-  const D = { flaggor: [], samples: [], styles: [], tyger: [], lager: [], lev: [], drops: [], po: [], budget: [], ref: [], pool: null, logg: [], settings: { utvarderingDagar: 7, standardFrakt: 7, marginalGul: 14 }, anvandare: [], narvaro: [], roller: { roller: {}, standardRoll: "team" }, handelser: [], shopify: [] };
+  const D = { flaggor: [], uppgifter: [], samples: [], styles: [], tyger: [], lager: [], lev: [], drops: [], po: [], budget: [], ref: [], pool: null, logg: [], settings: { utvarderingDagar: 7, standardFrakt: 7, marginalGul: 14 }, anvandare: [], narvaro: [], roller: { roller: {}, standardRoll: "team" }, handelser: [], shopify: [] };
   const loaded = new Set();
   let db = null, user = null, downloads = null, assets = null, myId = null, myName = "", canWrite = true, canAdmin = false, platformWrite = true, isGuest = false;
   const ME = { roll: "team", flikar: ALL_TABS, redigera: true, leverantor: "", andras: true };
@@ -188,7 +188,7 @@ import * as P from "./platform.js";
     tyger: { q: "", status: "" },
     lager: { view: null, status: "I lager", q: "", plats: "", group: "plats" },
     ean: { q: "" },
-    min: { vem: "", flag: "to", kom: "tag" }
+    min: { vem: "", flag: "to", kom: "tag", task: "tTill" }
   };
   const selected = new Set();
   try {
@@ -4759,7 +4759,7 @@ import * as P from "./platform.js";
   // Automatiska flaggor har ingen mottagare: försenade POs visas hos den som äger Produktion och Lanseringar, Redo att beställa hos den som äger Produktion.
   const autoFor = (p) => (designOnly() || ME.leverantor ? { late: [], ready: [], vantas: [] } : { late: TAB_OWNER.produktion.includes(p) || TAB_OWNER.coo.includes(p) ? latePos() : [], ready: TAB_OWNER.produktion.includes(p) ? readyToOrder() : [], vantas: TAB_OWNER.tyglager.includes(p) ? poAwaited() : [] });
   const autoN = (a) => a.late.length + a.ready.length + a.vantas.length;
-  const komKallor = () => [["samples", D.samples, "sample"], ["styles", D.styles, "style"], ["po", D.po, "po"], ["tyglager", D.lager, "lager"], ["refplagg", D.ref, "ref"], ["handelser", D.handelser, "handelse"], ["drops", D.drops, "drop"], ["fabrics", D.tyger, "tyg"], ["leverantorer", D.lev, "lev"]];
+  const komKallor = () => [["samples", D.samples, "sample"], ["styles", D.styles, "style"], ["po", D.po, "po"], ["tyglager", D.lager, "lager"], ["refplagg", D.ref, "ref"], ["handelser", D.handelser, "handelse"], ["drops", D.drops, "drop"], ["fabrics", D.tyger, "tyg"], ["leverantorer", D.lev, "lev"], ["uppgifter", D.uppgifter, "uppgift"]];
   // En tråd = kommentarerna på en sak. Man är med i tråden om man skrivit i den eller taggats i den.
   function komTradar() {
     const out = [];
@@ -4771,8 +4771,9 @@ import * as P from "./platform.js";
   }
   const iTrad = (tr, p) => tr.ks.some((e) => avKey(e.av) === p || (e.till || []).includes(p));
   const taggar = (tr, p) => tr.ks.filter((e) => (e.till || []).includes(p));
-  const komTitel = (typ, x) => (typ === "sample" ? x._id + " · " + styleName(x) + (x.version ? " · " + tv(x.version) : "") : typ === "style" ? x._id + " · " + (x.namn || "") : typ === "po" ? (x.nr || x._id) + (x.leverantor ? " · " + x.leverantor : "") : typ === "lager" ? x._id + " · " + lotName(x) : typ === "ref" ? x._id + " · " + (x.plagg || x.styleNamn || "") : typ === "handelse" ? x._id + " · " + (x.titel || x.namn || "") : typ === "drop" ? [x.sasong, x.namn].filter(Boolean).join(" ") : typ === "tyg" ? x._id + " · " + (x.namn || "") : x.namn || x._id);
+  const komTitel = (typ, x) => (typ === "sample" ? x._id + " · " + styleName(x) + (x.version ? " · " + tv(x.version) : "") : typ === "style" ? x._id + " · " + (x.namn || "") : typ === "po" ? (x.nr || x._id) + (x.leverantor ? " · " + x.leverantor : "") : typ === "lager" ? x._id + " · " + lotName(x) : typ === "ref" ? x._id + " · " + (x.plagg || x.styleNamn || "") : typ === "handelse" ? x._id + " · " + (x.titel || x.namn || "") : typ === "drop" ? [x.sasong, x.namn].filter(Boolean).join(" ") : typ === "tyg" ? x._id + " · " + (x.namn || "") : typ === "uppgift" ? "Task · " + String(x.text || "").slice(0, 80) : x.namn || x._id);
   function komOpen(typ, x) {
+    if (typ === "uppgift") { openTask(x._id); return; }
     if (designOnly()) { if (typ === "style") openDesign(x._id); return; }
     if (typ === "sample") openSample(x._id); else if (typ === "style") openStyle(x._id, null, { full: true }); else if (typ === "po") openPo(x._id); else if (typ === "lager") openLager(x._id); else if (typ === "ref") openRef(x._id);
     else if (typ === "handelse") openEvent(x._id); else if (typ === "drop") openDrop(x._id); else if (typ === "tyg") openTyg(x._id); else if (typ === "lev") openLev(x._id);
@@ -4781,11 +4782,11 @@ import * as P from "./platform.js";
   const MyView = {
     mount(root) {
       this.people = h("div", { class: "my-people" }); this.tiles = h("section", { class: "my-tiles" });
-      this.flags = h("section", { class: "card my-card" }); this.coms = h("section", { class: "card my-card" });
-      root.append(h("p", { class: "lede", text: "Flags that concern you and comments you are part of, gathered in one place. The items stay in their tabs – here you see what involves you." }), this.people, this.tiles, h("div", { class: "my-2col" }, this.flags, this.coms));
+      this.flags = h("section", { class: "card my-card" }); this.coms = h("section", { class: "card my-card" }); this.tasks = h("section", { class: "card my-card my-tasks" });
+      root.append(h("p", { class: "lede", text: "Flags that concern you, comments you are part of and tasks you are tagged in, gathered in one place. The items stay in their tabs – here you see what involves you." }), this.people, this.tiles, h("div", { class: "my-2col" }, this.flags, this.coms), this.tasks);
     },
     update() {
-      const ids = []; for (const tr of komTradar()) for (const e of tr.ks) ids.push(e.av); for (const f of D.flaggor) ids.push(f.av);
+      const ids = []; for (const tr of komTradar()) for (const e of tr.ks) ids.push(e.av); for (const f of D.flaggor) ids.push(f.av); for (const u of D.uppgifter) ids.push(u.av);
       loadProfiles(ids).then((ny) => { if (ny && UI.tab === "min") this.draw(); });
       this.draw();
     },
@@ -4798,8 +4799,8 @@ import * as P from "./platform.js";
       // namnraden: bara för den som får se andras sidor
       this.people.hidden = !ME.andras;
       const ordning = FLAG_PEOPLE.slice().sort((a, b) => (a[0] === me ? -1 : b[0] === me ? 1 : 0));
-      this.people.replaceChildren(...(ME.andras ? ordning.map(([k, l]) => { const a = autoFor(k); const nf = flagTill(k).length + autoN(a), nk = tradar.filter((tr) => iTrad(tr, k)).length;
-        return h("button", { class: "my-person", type: "button", "aria-pressed": String(k === vem), onclick: () => { st.vem = k; this.draw(); } }, h("b", null, l, k === me ? h("i", { text: " you" }) : null), h("span", { text: "⚑ " + nf + " · " + nk + (nk === 1 ? " thread" : " threads") })); }) : []));
+      this.people.replaceChildren(...(ME.andras ? ordning.map(([k, l]) => { const a = autoFor(k); const nf = flagTill(k).length + autoN(a), nk = tradar.filter((tr) => iTrad(tr, k)).length, nt = tasksTill(k).length;
+        return h("button", { class: "my-person", type: "button", "aria-pressed": String(k === vem), onclick: () => { st.vem = k; this.draw(); renderActions(); } }, h("b", null, l, k === me ? h("i", { text: " you" }) : null), h("span", { text: "⚑ " + nf + " · " + nk + (nk === 1 ? " thread" : " threads") + " · " + nt + (nt === 1 ? " task" : " tasks") })); }) : []));
       const till = flagTill(vem), fran = flagFran(vem), auto = autoFor(vem);
       const tag = tradar.filter((tr) => taggar(tr, vem).length), mina = tradar.filter((tr) => iTrad(tr, vem));
       const kv = (k, v, sub) => h("div", { class: "kv" }, h("span", { class: "k", text: k }), h("span", { class: "v big", text: String(v) }), sub ? h("span", { class: "sub", text: sub }) : null);
@@ -4809,7 +4810,9 @@ import * as P from "./platform.js";
         kv(jag ? "Flags to you" : "Flags to " + namn, till.length + autoN(auto), aldst ? "oldest " + fmtDate(aldst) : ""),
         kv(jag ? "Flags from you" : "Flags from " + namn, fran.length, fran.length ? "waiting on " + uniq(fran.flatMap((f) => f.till || []).map(personName)).join(", ") : ""),
         kv(jag ? "Comments tagging you" : "Comments tagging " + namn, tag.length, senastTag ? "latest " + komTid(senastTag) : ""),
-        kv(jag ? "Threads you are in" : "Threads " + namn + " is in", mina.length, ""));
+        kv(jag ? "Threads you are in" : "Threads " + namn + " is in", mina.length, ""),
+        (() => { const tt = tasksTill(vem), sena = tt.filter(taskLate).length, nasta = tt.map((u) => u.deadline).filter(isISO).sort()[0];
+          return kv(jag ? "Tasks for you" : "Tasks for " + namn, tt.length, sena ? sena + " late" : nasta ? "next " + fmtDate(nasta) : ""); })());
       // flaggor
       const nTill = till.length + autoN(auto);
       const segF = makeSeg([["to", (jag ? "To you" : "To " + namn) + " " + nTill], ["fran", (jag ? "From you" : "From " + namn) + " " + fran.length], ["losta", "Resolved"]], st, "flag", () => this.draw());
@@ -4823,6 +4826,14 @@ import * as P from "./platform.js";
       const segK = makeSeg([["tag", jag ? "Tagging you" : "Tagging " + namn], ["tradar", jag ? "Your threads" : "Threads with " + namn]].concat(ME.andras ? [["alla", "All"]] : []), st, "arrived", () => this.draw());
       const lista = (st.kom === "tradar" ? mina : st.kom === "alla" ? tradar : tag).map((tr) => ({ tr, e: st.kom === "tag" ? taggar(tr, vem).slice(-1)[0] : tr.ks[tr.ks.length - 1] })).sort((a, b) => String(b.e.t || "").localeCompare(String(a.e.t || ""))).slice(0, 60);
       this.coms.replaceChildren(h("div", { class: "card-head" }, h("h3", { text: "Comments" }), segK.el), ...(lista.length ? lista.map(({ tr, e }) => this.komRow(tr, e, vem, jag)) : [h("p", { class: "my-empty", text: st.kom === "tag" ? "No one has tagged " + (jag ? "you" : namn) + " yet." : "No comments here yet." })]));
+      // tasks (Carl 17 dec 2026): alla ser alla tasks; sidan visar det som gäller personen, "Alla" för den som får se andras sidor
+      if (st.task === "tAlla" && !ME.andras) st.task = "tTill";
+      const tTill = tasksTill(vem), tFran = tasksFran(vem);
+      const segT = makeSeg([["tTill", (jag ? "To you" : "To " + namn) + " " + tTill.length], ["tFran", (jag ? "From you" : "From " + namn) + " " + tFran.length], ["tKlar", "Done"]].concat(ME.andras ? [["tAlla", "All " + tasksAlla().length]] : []), st, "task", () => this.draw());
+      const tl = st.task === "tFran" ? tFran : st.task === "tKlar" ? tasksKlara(vem) : st.task === "tAlla" ? tasksAlla() : tTill;
+      const nyBtn = canWrite && db ? h("button", { class: "btn small", type: "button", text: "+ New task", onclick: () => openTask(null, jag ? null : { till: [vem] }) }) : null;
+      this.tasks.replaceChildren(h("div", { class: "card-head" }, h("h3", { text: "Tasks" }), h("div", { class: "head-r" }, segT.el, nyBtn)),
+        ...(tl.length ? tl.map((u) => taskRow(u)) : [h("p", { class: "my-empty", text: st.task === "tKlar" ? "No done tasks yet." : st.task === "tFran" ? (jag ? "You have no open tasks for others." : namn + " has no open tasks for others.") : st.task === "tAlla" ? "No open tasks." : "No open tasks for " + (jag ? "you" : namn) + "." })]));
     },
     komRow(tr, e, vem, jag) {
       const tagged = (e.till || []).includes(vem), by = avKey(e.av) === vem;
@@ -4830,7 +4841,7 @@ import * as P from "./platform.js";
       const txt = h("div", { class: "fx" });
       String(e.text).split(/(@[A-Za-zÅÄÖåäö]+)/).forEach((part) => txt.append(/^@/.test(part) && mentionKeys(part).length ? h("b", { class: "at", text: part }) : part));
       const acts = h("div", { class: "fa" });
-      const kanOppna = !designOnly() || tr.typ === "style";
+      const kanOppna = !designOnly() || tr.typ === "style" || tr.typ === "uppgift";
       const reset = () => acts.replaceChildren(...[kanOppna ? h("button", { class: "btn small", type: "button", text: "Open", onclick: () => komOpen(tr.typ, tr.x) }) : null, canWrite && db ? h("button", { class: "btn small", type: "button", text: "Reply", onclick: () => svara() }) : null, canWrite && db ? h("button", { class: "btn small", type: "button", text: "Remove", title: "Delete the comment", onclick: () => askRemoveComments(tr.coll, byId(tr.list, tr.x._id) || tr.x, [e]) }) : null].filter(Boolean));
       const svara = () => {
         const i = attachMentions(inp("my_svar", "", { placeholder: NOTE_PH, autocomplete: "off" }));
@@ -4873,6 +4884,8 @@ import * as P from "./platform.js";
     const add = (label, fn, primary) => a.append(h("button", { class: "btn" + (primary ? " primary" : ""), type: "button", text: label, onclick: fn }));
     const w = canWrite && !!db, t = UI.tab;
     const libSeason = () => (UI.bibliotek.season && UI.bibliotek.season !== "Utan säsong" ? UI.bibliotek.season : KollView.seasonInView() || "");
+    // Tasks (Carl 17 dec 2026): "+ Nytt task" finns i menyn i alla flikar. På Min sida är det sidans enda knapp.
+    if (w && minAllowed()) add("+ New task", () => openTask(null, t === "min" && UI.min.vem && UI.min.vem !== myKey() && ME.andras ? { till: [UI.min.vem] } : null), t === "min");
     if ((t === "bibliotek" || t === "produktion" || t === "kollektion") && w && assets && shopTodo().length) add("Fetch Shopify images (" + shopTodo().length + ")", importShopifyImages);
     if (t === "bibliotek" && w) add("+ New idea", () => openStyle(null, { status: ST_IDE, sasong: libSeason() }), true);
     if (t === "samples") { if (downloads) add("Export CSV", exportSamples); if (w) add("+ New style", () => openStyle(null)); if (w) add("+ New sample", () => openSample(null), true); }
@@ -5013,6 +5026,7 @@ import * as P from "./platform.js";
   const latePos = () => D.po.map((p) => ({ p, l: poLate(p) })).filter((x) => x.l && !poLateOk(x.p, x.l)).sort((a, b) => b.l.dagar - a.l.dagar);
   function openFlagTarget(f) {
     if (f.typ === "sample") openSample(f.ref); else if (f.typ === "po") openPo(f.ref); else if (f.typ === "drop") openDrop(f.ref); else if (f.typ === "handelse") openEvent(f.ref);
+    else if (f.typ === "lev") openLev(f.ref); else if (f.typ === "tyg") openTyg(f.ref); else if (f.typ === "lager") openLager(f.ref);
     else if (f.typ === "style") { if (f.tab === "design" || designOnly()) openDesign(f.ref); else openStyle(f.ref, null, { full: true }); }
   }
   function notifyReady(id) { try { if (typeof hostedNotifyReady === "function") Promise.resolve(hostedNotifyReady(id)).catch((e) => console.error(e)); } catch (e) { console.error(e); } }
@@ -5163,6 +5177,101 @@ import * as P from "./platform.js";
     const ask = () => { const i = h("input", { type: "text", placeholder: "What was done? (optional)", style: "min-width:200px" }); acts.replaceChildren(i, h("button", { class: "btn small primary", type: "button", text: "Mark flag as resolved", onclick: () => resolveFlag(f, i.value.trim()) }), h("button", { class: "btn small", type: "button", text: "Cancel", onclick: reset })); i.focus(); };
     reset();
     return h("div", { class: "flagrow" }, h("span", { class: "pill s-Problem", text: "Flag" }), h("div", null, h("div", { class: "ft" }, h("b", { text: f.titel || f.ref }), " – ", f.text || ""), h("div", { class: "fm", text: [f.avNamn ? "flagged by " + f.avNamn : "", when, (f.till || []).length ? "to " + f.till.map(personName).join(", ") : ""].filter(Boolean).join(" · ") })), acts);
+  }
+
+  // ---------- TASKS ----------
+  // Carl 17 dec 2026: en anslagstavla för det som ska göras utanför produktflödet, t.ex. "Beställ tyger från Dugdale asap".
+  // Ett task har en text, en eller flera taggade personer (Conor också) och valfri deadline. Skapas det med "+ Task" i en sak kopplas det dit.
+  // Alla ser alla tasks; Min sida visar dem som gäller en. Sparas i collection "uppgifter". Inga mejl (MEJL_PA av).
+  // Skapas med "+ Nytt task" i menyn, på Min sida, eller "+ Task" i en sak (då kopplas tasket dit).
+  const TASK_OPPEN = "Öppen", TASK_KLAR = "Klar";
+  const taskAvKey = (u) => avKey(u.av) || nameKey(u.avNamn);
+  const taskOpen = (u) => u.status !== TASK_KLAR;
+  const taskLate = (u) => taskOpen(u) && isISO(u.deadline) && u.deadline < todayISO();
+  // försenade först, sedan närmast deadline, sedan utan deadline (nyast först)
+  const taskSort = (a, b) => (Number(taskLate(b)) - Number(taskLate(a))) || ((isISO(a.deadline) ? 0 : 1) - (isISO(b.deadline) ? 0 : 1)) || String(a.deadline || "").localeCompare(String(b.deadline || "")) || String(b.t || "").localeCompare(String(a.t || ""));
+  const tasksTill = (p) => D.uppgifter.filter((u) => taskOpen(u) && (u.till || []).includes(p)).sort(taskSort);
+  const tasksFran = (p) => D.uppgifter.filter((u) => taskOpen(u) && taskAvKey(u) === p).sort(taskSort);
+  const tasksAlla = () => D.uppgifter.filter(taskOpen).sort(taskSort);
+  const tasksKlara = (p) => D.uppgifter.filter((u) => !taskOpen(u) && ((u.till || []).includes(p) || taskAvKey(u) === p)).sort((a, b) => String(b.klarT || b.t || "").localeCompare(String(a.klarT || a.t || ""))).slice(0, 30);
+  const taskKanOppnaLank = (l) => !!(l && l.ref) && (!designOnly() || l.typ === "style");
+  async function setTaskKlar(u, klar) {
+    const cur = byId(D.uppgifter, u._id) || u; const now = new Date().toISOString();
+    const patch = klar ? { status: TASK_KLAR, klarAv: myId, klarNamn: myName || personName(myKey()) || "", klarT: now } : { status: TASK_OPPEN, klarAv: null, klarNamn: null, klarT: null };
+    patch.andrad = now; patch.logg = (cur.logg || []).concat(logEntry(klar ? "Marked as done" : "Reopened"));
+    if (!(await write("uppgifter", u._id, patch))) return false;
+    Object.assign(cur, patch); toast(klar ? "Done – moved to Done" : "Reopened"); scheduleRefresh(); return true;
+  }
+  function taskRow(u) {
+    const klar = !taskOpen(u), late = taskLate(u);
+    const nk = (u.logg || []).filter(isKom).length;
+    const meta = [(u.avNamn || avNamn(u.av)) + " → " + (u.till || []).map(personName).join(", "),
+      isISO(u.deadline) ? (late ? "late, deadline " : "deadline ") + fmtDate(u.deadline) : "",
+      u.lank && u.lank.titel ? "about " + u.lank.titel : "",
+      klar ? [u.klarNamn ? "done by " + u.klarNamn : "done", u.klarT ? komTid(u.klarT) : ""].filter(Boolean).join(" ") : u.t ? "created " + komTid(u.t) : "",
+      nk ? nk + (nk === 1 ? " comment" : " comments") : ""].filter(Boolean).join(" · ");
+    const acts = h("div", { class: "fa" },
+      taskKanOppnaLank(u.lank) ? h("button", { class: "btn small", type: "button", text: "Go to", title: u.lank.titel, onclick: () => openFlagTarget(u.lank) }) : null,
+      h("button", { class: "btn small", type: "button", text: "Open", onclick: () => openTask(u._id) }));
+    // Tydlig ruta att kryssa i när tasket är gjort (Elliot 17 dec 2026). Kryssa ur för att öppna det igen.
+    const chk = h("input", { type: "checkbox", class: "task-chk", title: klar ? "Untick to reopen" : "Tick when the task is done", "aria-label": klar ? "Reopen" : "Mark as done" });
+    chk.checked = klar; chk.disabled = !(canWrite && db);
+    chk.addEventListener("change", () => { const want = chk.checked; chk.disabled = true; setTaskKlar(u, want).then((ok) => { if (!ok) { chk.checked = !want; chk.disabled = false; } }); });
+    return h("div", { class: "flagrow taskrow" + (klar ? " done" : "") }, h("div", { class: "task-l" }, chk, h("span", { class: "pill " + (klar ? "s-Mottagen" : late ? "s-Problem" : "p-task"), text: klar ? "Done" : late ? "Late" : "Task" })),
+      h("div", null, h("div", { class: "ft" }, h("b", { text: u.text || "" })), h("div", { class: "fm", text: meta })), acts);
+  }
+  function openTask(id, pre) {
+    pre = pre || {};
+    const isNew = !id;
+    const u = isNew ? { _id: null, text: "", till: (pre.till || []).slice(), deadline: null, lank: pre.lank || null, status: TASK_OPPEN } : byId(D.uppgifter, id);
+    if (!u) { toast("Can't find the task."); return; }
+    const ro = !canWrite || !db, me = myKey();
+    const fText = area("f_tktext", u.text, "What needs to be done? E.g. Order fabrics from Dugdale asap"); fText.rows = 3;
+    const boxes = FLAG_PEOPLE.map(([k, n]) => { const cb = h("input", { type: "checkbox", value: k }); cb.checked = (u.till || []).includes(k); return h("label", null, cb, n + (k === me ? " (you)" : "")); });
+    const fDl = inp("f_tkdl", u.deadline, { type: "date" });
+    const form = h("form", { class: "form", autocomplete: "off", onsubmit: (e) => e.preventDefault() },
+      field("Task", fText, { full: true }),
+      h("div", { class: "field full" }, h("label", { text: "Assigned to" }), h("div", { class: "checks" }, boxes), h("span", { class: "hint", text: "The people tagged see the task on their My page. No email is sent." })),
+      field("Deadline", fDl, { hint: "Optional. A passed deadline shows in red." }));
+    if (ro) lock(form);
+    const getCur = () => byId(D.uppgifter, u._id) || u;
+    const info = isNew ? null : h("p", { class: "sub", text: [taskOpen(u) ? "Open" : "Done" + (u.klarNamn ? " – " + u.klarNamn : "") + (u.klarT ? " " + komTid(u.klarT) : ""), "created by " + (u.avNamn || avNamn(u.av)) + (u.t ? " " + komTid(u.t) : "")].join(" · ") });
+    const logUl = h("ul", { class: "log" });
+    const drawLog = () => renderLogInto(logUl, (getCur().logg || []).filter((x) => !isKom(x)));
+    if (!isNew) drawLog();
+    const back = () => { if (pre.tillbaka && u.lank && u.lank.ref) openFlagTarget(u.lank); else closeSheet(); };
+    const save = async (e) => {
+      const btn = e && e.target; const text = fText.value.trim();
+      const till = boxes.map((b) => b.querySelector("input")).filter((c) => c.checked).map((c) => c.value);
+      if (!text) { toast("Write what needs to be done."); fText.focus(); return; }
+      if (!till.length) { toast("Tag at least one person."); return; }
+      const lank = u.lank || null; // kopplingen sätts bara när tasket skapas från en sak ("+ Task"), inget fält i formuläret (Elliot 17 dec 2026)
+      const deadline = fDl.value || null; const now = new Date().toISOString();
+      if (btn) btn.disabled = true;
+      if (isNew) {
+        const nid = "U" + Date.now().toString(36).toUpperCase();
+        const body = { text, till, deadline, lank, av: myId, avNamn: myName || personName(me) || "", t: now, status: TASK_OPPEN, andrad: now, logg: [logEntry("Task created – for " + till.map(personName).join(", "))] };
+        if (!(await create("uppgifter", nid, body))) { if (btn) btn.disabled = false; return; }
+        if (!byId(D.uppgifter, nid)) D.uppgifter.push(Object.assign({}, body, { _id: nid }));
+        toast("Task created – shows on My page for " + till.map(personName).join(", "));
+      } else {
+        const cur = getCur(); const ch = [];
+        if (text !== (cur.text || "")) ch.push("Text changed");
+        if (till.join(",") !== (cur.till || []).join(",")) ch.push("Assigned to: " + till.map(personName).join(", "));
+        if ((deadline || "") !== (cur.deadline || "")) ch.push("Deadline: " + (deadline ? fmtDate(deadline) : "–"));
+        if (ch.length && !(await write("uppgifter", u._id, { text, till, deadline, andrad: now, logg: (cur.logg || []).concat(logEntry(ch.join(" · "))) }))) { if (btn) btn.disabled = false; return; }
+        toast(ch.length ? "Saved" : "Nothing changed");
+      }
+      scheduleRefresh(); back();
+    };
+    const foot = footButtons({ del: "Delete task", onDelete: isNew ? null : async () => { if (await remove("uppgifter", u._id)) { toast("Removed"); closeSheet(); scheduleRefresh(); } }, canDelete: true, onSave: save, saveLabel: isNew ? "Create task" : "Save" });
+    if (pre.tillbaka && u.lank && u.lank.ref) foot[0].append(h("button", { class: "btn small", type: "button", text: "Back", onclick: back }));
+    if (!isNew && canWrite && db) foot[1].insertBefore(h("button", { class: "btn", type: "button", text: taskOpen(u) ? "Mark as done" : "Reopen", onclick: async () => { if (await setTaskKlar(u, taskOpen(getCur()))) closeSheet(); } }), foot[1].lastChild);
+    const body = [info, form];
+    if (!isNew && taskKanOppnaLank(u.lank)) body.push(h("p", null, h("button", { class: "btn small", type: "button", text: "Go to " + u.lank.titel, onclick: () => openFlagTarget(u.lank) })));
+    if (!isNew) body.push(commentsSection("uppgifter", getCur, "f_tknote", ro), h("section", { class: "comments-sec" }, h("h3", { class: "sec-title", text: "History" }), logUl));
+    openSheet({ tag: isNew ? "New" : taskOpen(u) ? (taskLate(u) ? "Late" : "Task") : "Done", title: isNew ? "New task" : String(u.text || "").slice(0, 90), sub: isNew ? (u.lank && u.lank.titel ? "Linked to " + u.lank.titel : "Shows on My page for the people you tag") : [(u.till || []).map(personName).join(", "), isISO(u.deadline) ? "deadline " + fmtDate(u.deadline) : ""].filter(Boolean).join(" · "),
+      body, foot, ctx: { refresh: () => { if (!isNew && !byId(D.uppgifter, u._id)) { closeSheet(); return; } if (!isNew) drawLog(); } }, focus: isNew ? "f_tktext" : null });
   }
   // Försenad PO: flaggan är automatisk. "PO i lager" sätter PO:n som inlevererad (och stylarna på raderna som levererade), och då försvinner flaggan.
   // ---------- Emballage: dras av från ordrarna i Shopify ----------
@@ -5323,7 +5432,7 @@ import * as P from "./platform.js";
     if (readyToOrder().length) perTab.produktion = (perTab.produktion || 0) + readyToOrder().length;
     document.querySelectorAll("#tabs .tab").forEach((b) => { const tn = b.querySelector(".tn"); if (tn) tn.dataset.flags = perTab[b.dataset.tab] ? String(perTab[b.dataset.tab]) : ""; });
     document.querySelectorAll("#areas .area").forEach((b) => { const n = (AREA_TABS[b.dataset.area] || []).filter(tabAllowed).reduce((a, t) => a + (perTab[t] || 0), 0); const el = b.querySelector("b"); if (el) el.dataset.flags = n ? String(n) : ""; });
-    const mb = document.querySelector('#areas .area[data-area="min"] b'); if (mb) { const k = myKey(); const n = k ? flagTill(k).length + autoN(autoFor(k)) : 0; mb.dataset.flags = n ? String(n) : ""; }
+    const mb = document.querySelector('#areas .area[data-area="min"] b'); if (mb) { const k = myKey(); const n = k ? flagTill(k).length + autoN(autoFor(k)) + tasksTill(k).length : 0; mb.dataset.flags = n ? String(n) : ""; }
   }
   // Flaggan syns också på själva saken, med en knapp för att lösa den där man står.
   const flagNote = (typ, ref) => { const fs = flagsFor(typ, ref); return fs.length ? h("div", { class: "flagnote" }, fs.map((f) => h("div", { style: "display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap" }, h("span", null, h("b", { text: (f.avNamn ? "Flagged by " + f.avNamn : "Flagged") + ": " }), f.text || ""), canWrite && db ? h("button", { class: "btn small", type: "button", text: "Mark flag as resolved", onclick: async (e) => { const row = e.target.parentElement; e.target.disabled = true; await resolveFlag(f, ""); row.remove(); } }) : null))) : null; };
@@ -5335,6 +5444,9 @@ import * as P from "./platform.js";
       const note = flagNote(o.flagRef.typ, o.flagRef.ref); if (note) o.body = [note].concat(o.body);
       if (canWrite && db && o.foot && o.foot[0]) o.foot[0].append(h("button", { class: "btn small", type: "button", text: "⚑ Flag", title: MEJL_PA ? "Send a flag with a comment – direct email to the people you choose" : "Flag with a comment – stays at the top of the tab until resolved", onclick: () => openFlag(o.flagRef) }));
     }
+    // + Task: skapar ett task kopplat till saken man står i (Carl 17 dec 2026).
+    const tRef = o.taskRef || (o.flagRef && o.flagRef.ref ? o.flagRef : null);
+    if (tRef && tRef.ref && canWrite && db && minAllowed() && o.foot && o.foot[0]) o.foot[0].append(h("button", { class: "btn small", type: "button", text: "+ Task", title: "Create a task linked to this", onclick: () => openTask(null, { lank: { typ: tRef.typ, ref: tRef.ref, titel: tRef.titel, tab: tRef.tab || "" }, tillbaka: true }) }));
     $("sheetTag").textContent = tv(o.tag || ""); $("sheetTag").hidden = !o.tag;
     $("sheetTitle").textContent = o.title || "";
     $("sheetSub").textContent = tv(o.sub || ""); $("sheetSub").hidden = !o.sub;
@@ -6163,7 +6275,7 @@ import * as P from "./platform.js";
       else if (await write("tyger", t._id, Object.assign({ andrad: now }, o))) { toast("Saved"); closeSheet(); }
     }
     const inUse = !isNew && (D.samples.some((s) => s.tygId === t._id) || lotsOf(t._id).length > 0 || D.styles.some((s) => s.tygId === t._id));
-    openSheet({ tag: isNew ? "New" : t._id, title: isNew ? "New fabric" : t.namn, sub: isNew ? "" : t.leverantor || "", body: [form, imgSec, stock, used].concat(isNew ? [] : [commentsSection("fabrics", () => byId(D.tyger, t._id) || t, "f_tnote", ro)]), foot: footButtons({ del: "Delete fabric", onDelete: isNew ? null : async () => { if (await remove("fabrics", t._id)) { toast("Removed"); closeSheet(); } }, canDelete: !inUse, blockText: "The fabric is used by samples or has stock", onSave: save }), ctx: { refresh: renderUsed }, focus: isNew ? "f_tnamn" : null });
+    openSheet({ taskRef: isNew ? null : { typ: "tyg", ref: t._id, titel: t._id + " · " + (t.namn || "") }, tag: isNew ? "New" : t._id, title: isNew ? "New fabric" : t.namn, sub: isNew ? "" : t.leverantor || "", body: [form, imgSec, stock, used].concat(isNew ? [] : [commentsSection("fabrics", () => byId(D.tyger, t._id) || t, "f_tnote", ro)]), foot: footButtons({ del: "Delete fabric", onDelete: isNew ? null : async () => { if (await remove("fabrics", t._id)) { toast("Removed"); closeSheet(); } }, canDelete: !inUse, blockText: "The fabric is used by samples or has stock", onSave: save }), ctx: { refresh: renderUsed }, focus: isNew ? "f_tnamn" : null });
   }
 
   // ---------- fabric lot sheet ----------
@@ -6397,7 +6509,7 @@ import * as P from "./platform.js";
       else poSec.append(h("ul", { class: "mini" }, pos.map((p) => { const pl = paymentPlan(p); const unpaid = pl.filter((x) => !x.betald); return h("li", null, h("button", { class: "mini-row", type: "button", onclick: () => openPo(p._id) }, h("span", { class: "tag", text: p.nr || p._id }), h("span", { class: "mini-main" }, h("strong", { text: [p.sasong, p.drop].filter(Boolean).join(" ") + " · " + fmtSEK(poTotal(p)) }), h("span", { class: "sub", text: pl.length ? pl.map((x) => x.typ + " " + fmtTkr(x.belopp) + (x.datum ? " " + fmtDate(x.datum) : "") + (x.betald ? (x.antagenBetald ? " ✔ (assumed)" : " ✔") : "")).join(" · ") : "no payment plan" })), h("span", { class: "mini-side" }, poStatusPill(p), unpaid.length ? h("span", { class: "sub mono", text: "unpaid " + fmtTkr(unpaid.reduce((s0, x) => s0 + x.belopp, 0)) }) : null))); })));
     }
     const inUse = !isNew && (D.samples.some((s0) => norm(s0.leverantor) === norm(l.namn)) || D.styles.some((s0) => norm(s0.leverantor) === norm(l.namn)) || D.po.some((p) => norm(p.leverantor) === norm(l.namn)));
-    openSheet({ tag: isNew ? "New" : l.kod || (l.typ || ""), title: isNew ? "New supplier" : l.namn, sub: isNew ? "" : [l.typ || "Producent", l.valuta, termsText(l)].filter(Boolean).join(" · "), body: [form, poSec].concat(isNew ? [] : [commentsSection("leverantorer", () => byId(D.lev, l._id) || l, "f_lvnote", ro)]), foot: footButtons({ del: "Delete supplier", onDelete: isNew ? null : async () => { if (await remove("leverantorer", l._id)) { toast("Removed"); closeSheet(); } }, canDelete: !inUse, blockText: "The supplier is used by samples, styles or POs", onSave: save }), focus: isNew ? "f_lnamn" : null });
+    openSheet({ taskRef: isNew ? null : { typ: "lev", ref: l._id, titel: l.namn }, tag: isNew ? "New" : l.kod || (l.typ || ""), title: isNew ? "New supplier" : l.namn, sub: isNew ? "" : [l.typ || "Producent", l.valuta, termsText(l)].filter(Boolean).join(" · "), body: [form, poSec].concat(isNew ? [] : [commentsSection("leverantorer", () => byId(D.lev, l._id) || l, "f_lvnote", ro)]), foot: footButtons({ del: "Delete supplier", onDelete: isNew ? null : async () => { if (await remove("leverantorer", l._id)) { toast("Removed"); closeSheet(); } }, canDelete: !inUse, blockText: "The supplier is used by samples, styles or POs", onSave: save }), focus: isNew ? "f_lnamn" : null });
   }
 
   // ---------- exports ----------
@@ -6518,6 +6630,7 @@ import * as P from "./platform.js";
     else if (/^po:/i.test(k)) { if (!loaded.has("po") || !loaded.has("styles")) return; hashDone = true; if (UI.tab !== "produktion") switchTab("produktion"); openPo(k.slice(3)); }
     else if (/^R\d+$/i.test(k)) { if (!loaded.has("ref")) return; hashDone = true; if (UI.tab !== "ref") switchTab("ref"); openRef(k.toUpperCase()); }
     else if (/^H\d+$/i.test(k)) { if (!loaded.has("handelser")) return; hashDone = true; if (UI.tab !== "coo") switchTab("coo"); openEvent(k.toUpperCase()); }
+    else if (/^U[0-9A-Z]{5,}$/.test(k)) { if (!loaded.has("uppgifter")) return; hashDone = true; if (UI.tab !== "min" && minAllowed()) switchTab("min"); openTask(k); }
     else hashDone = true;
   }
   window.addEventListener("hashchange", () => { hashDone = false; const k = (location.hash || "").slice(1); if (VIEWS[k]) switchTab(k); else openFromHash(); });
@@ -6573,7 +6686,7 @@ import * as P from "./platform.js";
       if (key === "po" || key === "styles" || key === "lev") derivePo();
       loaded.add(key); scheduleRefresh(); openFromHash(); if (after) after();
     }, subError);
-    sub("samples", "samples"); sub("styles", "styles", null, () => { probeExternalImages(); renderDiag(); setTimeout(hostedAutoShopify, 1500); }); sub("tyger", "tyger"); sub("tyglager", "lager", null, () => setTimeout(() => syncPackaging(false), 3000)); sub("leverantorer", "lev"); sub("drops", "drops"); sub("po", "po", (p) => !ME.leverantor || norm(p.leverantor) === norm(ME.leverantor)); sub("budget", "budget"); sub("refplagg", "ref"); sub("handelser", "handelser"); sub("flaggor", "flaggor"); sub("shopifypriser", "shopify");
+    sub("samples", "samples"); sub("styles", "styles", null, () => { probeExternalImages(); renderDiag(); setTimeout(hostedAutoShopify, 1500); }); sub("tyger", "tyger"); sub("tyglager", "lager", null, () => setTimeout(() => syncPackaging(false), 3000)); sub("leverantorer", "lev"); sub("drops", "drops"); sub("po", "po", (p) => !ME.leverantor || norm(p.leverantor) === norm(ME.leverantor)); sub("budget", "budget"); sub("refplagg", "ref"); sub("handelser", "handelser"); sub("flaggor", "flaggor"); sub("uppgifter", "uppgifter"); sub("shopifypriser", "shopify");
     db.doc("ean/pool").onSnapshot((snap) => { D.pool = snap.exists ? snap.data() : null; loaded.add("pool"); scheduleRefresh(); }, subError);
     db.doc("installningar/app").onSnapshot((snap) => { if (snap.exists) Object.assign(D.settings, snap.data()); deriveDrops(); scheduleRefresh(); }, subError);
     db.collection("eanLogg").orderBy("t", "desc").limit(50).onSnapshot((snap) => { D.logg = snap.docs.map((doc) => Object.assign({}, doc.data(), { _id: doc.id })); scheduleRefresh(); }, subError);

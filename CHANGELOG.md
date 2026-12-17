@@ -6,6 +6,15 @@ och importeras med `node tools/import-dokument.js`, och main går live på plm.a
 
 Versionsnumrering: små ändringar ger punktversion (v9.1, v9.2 …). Nytt heltal (v10) bara vid stora ändringar.
 
+## v10.48 (2026-12-17)
+
+Tasks: en anslagstavla för det som ska göras utanför produktflödet (Carl), t.ex. "Beställ tyger från Dugdale asap". Ny collection `uppgifter`; inga befintliga fält ändras.
+- Ett task har text, en eller flera taggade personer (Conor också) och valfri deadline. Inget fält för koppling – enkelt med flit (Elliot).
+- Skapas med "+ Nytt task" i menyn (alla flikar), "+ Nytt task" i Tasks-rutan på Min sida (på någon annans sida är den personen förvald) eller "+ Task" i en sak (bredvid ⚑ Flagga, och på leverantörer och tyger). Ett task från en sak kopplas dit automatiskt ("Gå till" på raden), och "Tillbaka" leder dit igen.
+- Min sida: Tasks är en tredje rad under Flaggor och Kommentarer, med Till dig / Från dig / Klara och Alla (för den som får se andras sidor). Försenade först, sedan närmast deadline. Varje rad har en tydlig ruta att kryssa i när tasket är gjort (kryssa ur för att öppna igen), plus Gå till (om tasket är kopplat) och Öppna. Rutorna överst får "Tasks till dig", namnknapparna visar antal tasks, och siffran på Min sida räknar även öppna tasks till dig.
+- Alla ser alla tasks. Vem som helst kan bocka av eller öppna igen; historiken visar vem och när. Tasks har egna kommentarer med @-taggning, som syns under Kommentarer på Min sida.
+- Inga mejl (MEJL_PA av). api/omnamn tar emot collection `uppgifter` om mejlen slås på igen. Länk #U… öppnar ett task.
+
 ## v10.47 (2026-12-15)
 
 Nya poster kan inte längre skriva över varandra, och PDF går att ladda upp där bilder laddas upp. Inga fält tas bort.

@@ -10,7 +10,7 @@
 const { renderMail, personKey, NAMN, mentions } = require("./_lib/notiser");
 
 const BASE = process.env.PLM_URL || "https://plm.atemporubato.com";
-const COLLS = ["samples", "styles", "po", "tyglager", "refplagg", "handelser", "drops", "tyger", "leverantorer"];
+const COLLS = ["samples", "styles", "po", "tyglager", "refplagg", "handelser", "drops", "tyger", "leverantorer", "uppgifter"];
 const env = (k) => { const v = process.env[k]; if (!v) throw new Error("Missing environment variable " + k); return v; };
 
 async function sb(path, opts = {}) {
@@ -57,6 +57,7 @@ async function describe(coll, id, d) {
   if (coll === "drops") return { ref: [d.sasong, d.namn].filter(Boolean).join(" ") || id, link: "#kollektion" };
   if (coll === "tyger") return { ref: "fabric " + (d.namn || id), link: "#" + id };
   if (coll === "leverantorer") return { ref: "supplier " + (d.namn || id), link: "#leverantorer" };
+  if (coll === "uppgifter") return { ref: "task " + String(d.text || id).slice(0, 80), link: "#" + id };
   const tyg = d.tygNamn ? null : await one("tyger", d.tygId);
   return { ref: id + " " + (d.tygNamn || (tyg && tyg.namn) || "fabric lot"), link: "#" + id };
 }
